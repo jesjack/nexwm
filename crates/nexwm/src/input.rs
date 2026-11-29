@@ -35,16 +35,38 @@ impl NexWm {
                 let time = Event::time_msec(&event);
 
                 let pulsada = event.state() == KeyState::Pressed;
-                // Atajos de acople: Super + flechas, o Ctrl + Alt + flechas (teclados sin Super).
-                let accion = self.seat.get_keyboard().unwrap().input::<Flecha, _>(
+                let mut alternar_lanzador = false;
+                let accion = self.seat.get_keyboard().unwrap().input::<Atajo, _>(
                     self,
                     event.key_code(),
                     event.state(),
                     serial,
                     time,
-                    |_, m, tecla| {
+                    |st, m, tecla| {
+                        let sym = tecla.modified_sym();
+                        let es_super = matches!(sym, Keysym::Super_L | Keysym::Super_R);
+                        // Super sola (pulsar y soltar sin otra tecla) abre el lanzador.
+                        if es_super {
+                            if pulsada {
+                                st.super_solo = true;
+                            } else if std::mem::take(&mut st.super_solo) {
+                                alternar_lanzador = true;
+                            }
+                            return FilterResult::Forward;
+                        }
+                        if pulsada {
+                            st.super_solo = false;
+                        }
+                        if pulsada && m.ctrl && m.alt && sym == Keysym::space {
+                            return FilterResult::Intercept(Atajo::Lanzador);
+                        }
+                        // Con el lanzador abierto, el teclado es suyo.
+                        if st.lanzador.is_some() {
+                            return FilterResult::Intercept(if pulsada { Atajo::TeclaLanzador(sym) } else { Atajo::Nada });
+                        }
+                        // Acople: Super + flechas, o Ctrl + Alt + flechas (teclados sin Super).
                         if pulsada && (m.logo || (m.ctrl && m.alt)) {
-                            let f = match tecla.modified_sym() {
+                            let f = match sym {
                                 Keysym::Left => Some(Flecha::Izq),
                                 Keysym::Right => Some(Flecha::Der),
                                 Keysym::Up => Some(Flecha::Arriba),
@@ -52,14 +74,20 @@ impl NexWm {
                                 _ => None,
                             };
                             if let Some(f) = f {
-                                return FilterResult::Intercept(f);
+                                return FilterResult::Intercept(Atajo::Acople(f));
                             }
                         }
                         FilterResult::Forward
                     },
                 );
-                if let Some(f) = accion {
-                    self.acople_teclado(f);
+                match accion {
+                    Some(Atajo::Acople(f)) => self.acople_teclado(f),
+                    Some(Atajo::Lanzador) => self.alternar_lanzador(),
+                    Some(Atajo::TeclaLanzador(sym)) => self.tecla_lanzador(sym),
+                    Some(Atajo::Nada) | None => {}
+                }
+                if alternar_lanzador {
+                    self.alternar_lanzador();
                 }
             }
             InputEvent::PointerMotion { .. } => {}
@@ -74,7 +102,12 @@ impl NexWm {
 
                 let pointer = self.seat.get_pointer().unwrap();
 
-                // La barra está encima de todo; después, las decoraciones; después, los clientes.
+                // El lanzador está encima de todo; luego la barra, las decoraciones y los clientes.
+                if self.lanzador.is_some() && !pointer.is_grabbed() && self.puntero_lanzador(pos) {
+                    pointer.motion(self, None, &MotionEvent { location: pos, serial, time: event.time_msec() });
+                    pointer.frame(self);
+                    return;
+                }
                 let en_barra = if pointer.is_grabbed() {
                     None
                 } else {
@@ -111,6 +144,11 @@ impl NexWm {
                 let button_state = event.state();
 
                 let libre = ButtonState::Pressed == button_state && !pointer.is_grabbed();
+                if libre && self.lanzador.is_some() {
+                    // Con el lanzador abierto, el clic es suyo (fuera del panel lo cierra).
+                    self.clic_lanzador(pointer.current_location());
+                    return;
+                }
                 let en_barra = libre
                     .then(|| crate::barra::disponer(self).map(|d| (crate::barra::zona(&d, pointer.current_location()), d)))
                     .flatten();
@@ -205,6 +243,14 @@ impl NexWm {
     }
 }
 
+/// Lo que un atajo de teclado pide hacer.
+enum Atajo {
+    Acople(Flecha),
+    Lanzador,
+    TeclaLanzador(Keysym),
+    Nada,
+}
+
 impl NexWm {
     /// Pulsación sobre una decoración: mover, redimensionar, cerrar o maximizar.
     fn accion_decoracion(&mut self, window: &Window, zona: Zona, button: u32, serial: Serial) {
@@ -247,10 +293,7 @@ impl NexWm {
                     self.alternar_desde_barra(&w);
                 }
             }
-            // Hasta que exista el lanzador, la gota abre una terminal.
-            ZonaBarra::Inicio => {
-                let _ = std::process::Command::new("foot").spawn();
-            }
+            ZonaBarra::Inicio => self.alternar_lanzador(),
             ZonaBarra::Reloj | ZonaBarra::Fondo => {}
         }
     }

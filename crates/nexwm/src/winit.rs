@@ -105,7 +105,8 @@ pub fn init_winit(
         programa_marco,
         programa_zona,
         previa: Previa::default(),
-        barra: crate::barra::PintorBarra::new(programa_barra),
+        barra: crate::barra::PintorBarra::new(programa_barra.clone()),
+        lanzador: crate::lanzador::PintorLanzador::new(programa_barra),
         animando: false,
         last_frame: Instant::now() - FRAME,
         timer_armed: false,
@@ -165,6 +166,7 @@ struct Pintor {
     programa_zona: GlesPixelProgram,
     previa: Previa,
     barra: crate::barra::PintorBarra,
+    lanzador: crate::lanzador::PintorLanzador,
     /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
     animando: bool,
     last_frame: Instant,
@@ -189,7 +191,8 @@ impl Pintor {
                 elementos.insert(fin_primera, ElementoNex::Ventana(ElementoVentana::Marco(e)));
             }
             let barra_activa = self.barra.elementos(renderer, state, t0, &mut elementos);
-            self.animando = animando || previa_activa || barra_activa;
+            let lanzador_activo = self.lanzador.elementos(renderer, state, t0, &mut elementos);
+            self.animando = animando || previa_activa || barra_activa || lanzador_activo;
             self.damage_tracker
                 .render_output(
                     renderer,

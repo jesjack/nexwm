@@ -9,6 +9,7 @@ mod decoracion;
 mod estilo;
 mod grabs;
 mod input;
+mod lanzador;
 mod state;
 mod texto;
 mod ventanas;
@@ -30,6 +31,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing_subscriber::fmt().with_env_filter(env_filter).init();
     } else {
         tracing_subscriber::fmt().init();
+    }
+
+    // Los programas lanzados no se esperan: que el kernel recoja los procesos terminados.
+    // SAFETY: cambiar la disposición de SIGCHLD al arrancar, antes de crear hilos propios.
+    unsafe {
+        libc::signal(libc::SIGCHLD, libc::SIG_IGN);
     }
 
     let mut event_loop: EventLoop<CalloopData> = EventLoop::try_new()?;

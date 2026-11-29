@@ -57,6 +57,10 @@ pub struct NexWm {
     pub hover_barra: Option<crate::barra::ZonaBarra>,
     pub reloj: String,
 
+    /// Lanzador abierto (None = cerrado). `super_solo`: Super pulsada sin otra tecla.
+    pub lanzador: Option<crate::lanzador::Lanzador>,
+    pub super_solo: bool,
+
     /// Ventana que se está arrastrando y zona de acople bajo el puntero (vista previa).
     pub arrastrando: Option<Window>,
     pub vista_previa: Option<crate::acople::ZonaAcople>,
@@ -132,6 +136,8 @@ impl NexWm {
             minimizadas: Vec::new(),
             hover_barra: None,
             reloj: crate::barra::texto_reloj(),
+            lanzador: None,
+            super_solo: false,
             arrastrando: None,
             vista_previa: None,
             redraw_ping: None,

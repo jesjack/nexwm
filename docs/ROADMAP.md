@@ -50,7 +50,8 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 ## Fase 4 — Shell
 - [ ] Protocolos `wlr-layer-shell`, `ext-session-lock`, `wlr-screencopy`, `xdg-activation`,
       `foreign-toplevel` para que funcionen barras, bloqueadores y capturas existentes.
-- [ ] Lanzador de apps NexFluid (cliente layer-shell, mismo crate de tokens).
+- [x] Lanzador de apps NexFluid integrado: `.desktop` XDG (Name[es], Terminal=true), búsqueda sin
+      tildes, indicador líquido, se abre con la gota, Super o Ctrl+Alt+Espacio.
 - [ ] Exportar el tema a GTK4/libadwaita y Qt para que las apps combinen.
 
 ## Fase 5 — Distribución
