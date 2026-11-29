@@ -8,7 +8,7 @@ use std::{cell::RefCell, time::Instant};
 
 use smithay::{
     backend::renderer::{
-        element::{utils::RescaleRenderElement, AsRenderElements, Kind},
+        element::{utils::RescaleRenderElement, AsRenderElements, Element, Id, Kind},
         gles::{element::PixelShaderElement, GlesPixelProgram, GlesRenderer},
         utils::with_renderer_surface_state,
     },
@@ -24,6 +24,7 @@ use crate::{
 /// Programas y estado de pintado de todo lo que dibuja NexWM (no los clientes).
 pub struct Escena {
     programa_marco: GlesPixelProgram,
+    programa_recorte: smithay::backend::renderer::gles::GlesTexProgram,
     programa_zona: GlesPixelProgram,
     previa: Previa,
     barra: crate::barra::PintorBarra,
@@ -41,6 +42,7 @@ impl Escena {
         let programa_fondo = crate::fondo::compilar(renderer);
         Self {
             programa_marco,
+            programa_recorte: crate::recorte::compilar(renderer),
             programa_zona: programa_zona.clone(),
             previa: Previa::default(),
             barra: crate::barra::PintorBarra::new(programa_barra.clone()),
@@ -53,7 +55,7 @@ impl Escena {
     /// Elementos de la escena (coordenadas globales = de la salida en (0, 0)).
     /// Devuelve también si alguna animación sigue en marcha.
     pub fn construir(&mut self, renderer: &mut GlesRenderer, state: &NexWm, ahora: Instant) -> (Vec<ElementoNex>, bool) {
-        let (mut elementos, animando, fin_primera) = elementos_de_escena(renderer, &self.programa_marco, state, ahora);
+        let (mut elementos, animando, fin_primera) = elementos_de_escena(renderer, &self.programa_marco, &self.programa_recorte, state, ahora);
         // La vista previa de acople va justo debajo de la ventana arrastrada (la de arriba).
         let previa_activa = self.previa.actualizar(state, &self.programa_zona, ahora);
         if let Some(e) = self.previa.elemento() {
@@ -78,6 +80,7 @@ impl Escena {
 fn elementos_de_escena(
     renderer: &mut GlesRenderer,
     programa: &GlesPixelProgram,
+    programa_recorte: &smithay::backend::renderer::gles::GlesTexProgram,
     state: &NexWm,
     ahora: Instant,
 ) -> (Vec<ElementoNex>, bool, usize) {
@@ -113,6 +116,22 @@ fn elementos_de_escena(
         let origen = (contenido.loc - window.geometry().loc).to_physical_precise_round(1.0);
         let opacidad = anim.aparicion.unidad();
         let mut piezas: Vec<ElementoVentana> = window.render_elements(renderer, origen, Scale::from(1.0), opacidad);
+        // Esquinas inferiores redondeadas: solo la superficie principal y si lleva marco sin maximizar.
+        if decoracion::tiene_marco(window) && !decoracion::esta_maximizada(window) {
+            if let Some(principal) = window.toplevel().map(|t| Id::from_wayland_resource(t.wl_surface())) {
+                let radio = (crate::estilo::radio() - crate::estilo::BORDE as f32).max(0.0);
+                let exp = crate::estilo::exponente_esquina();
+                piezas = piezas
+                    .into_iter()
+                    .map(|e| match e {
+                        ElementoVentana::Superficie(s) if s.id() == &principal => ElementoVentana::Recortada(
+                            crate::recorte::SuperficieRecortada::new(s, programa_recorte.clone(), radio, exp),
+                        ),
+                        otro => otro,
+                    })
+                    .collect();
+            }
+        }
         if decoracion::tiene_marco(window) {
             let visual = Visual {
                 foco: anim.foco.valor(),

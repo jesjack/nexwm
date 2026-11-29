@@ -37,6 +37,7 @@ smithay::backend::renderer::element::render_elements! {
     /// Lo que compone una ventana: su cliente (con popups), el marco y el título.
     pub ElementoVentana<=GlesRenderer>;
     Superficie=WaylandSurfaceRenderElement<GlesRenderer>,
+    Recortada=crate::recorte::SuperficieRecortada,
     Marco=PixelShaderElement,
     Texto=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
@@ -185,11 +186,12 @@ uniform vec4 u_peligro;
 uniform vec4 u_icono_peligro;
 uniform float u_opacidad;
 
-// Distancia aproximada a la membrana: esquinas superiores superelípticas, inferiores rectas.
+// Distancia aproximada a la membrana: las cuatro esquinas superelípticas
+// (las inferiores coinciden con el recorte del contenido del cliente).
 float membrana(vec2 p, float rad) {
     vec2 h = u_marco.zw * 0.5;
     vec2 q = p - (u_marco.xy + h);
-    float rr = q.y < 0.0 ? rad : 0.0;
+    float rr = rad;
     vec2 d = abs(q) - h + vec2(rr);
     vec2 dp = max(d, 0.0);
     float esquina = pow(pow(dp.x, u_exp) + pow(dp.y, u_exp), 1.0 / u_exp);
@@ -377,11 +379,16 @@ pub fn elementos(
         let (cx0, cy0) = (contenido.loc.x, contenido.loc.y);
         let (cx1, cy1) = (cx0 + contenido.size.w, cy0 + contenido.size.h);
         let rect = |x0: i32, y0: i32, x1: i32, y1: i32| Rectangle::<i32, Logical>::new((x0, y0).into(), (x1 - x0, y1 - y0).into());
+        // Las esquinas inferiores del borde curvan hacia dentro del rectángulo del cliente
+        // (que se recorta ahí): dos piezas pequeñas las cubren.
+        let r = if maximizada { 0 } else { radio().ceil() as i32 };
         let areas = [
-            rect(ax0, ay0, ax1, cy0), // arriba: sombra + barra
-            rect(ax0, cy1, ax1, ay1), // abajo
-            rect(ax0, cy0, cx0, cy1), // izquierda
-            rect(cx1, cy0, ax1, cy1), // derecha
+            rect(ax0, ay0, ax1, cy0),                 // arriba: sombra + barra
+            rect(ax0, cy1, ax1, ay1),                 // abajo
+            rect(ax0, cy0, cx0, cy1),                 // izquierda
+            rect(cx1, cy0, ax1, cy1),                 // derecha
+            rect(cx0, cy1 - r, cx0 + r, cy1),         // esquina inferior izquierda
+            rect(cx1 - r, cy1 - r, cx1, cy1),         // esquina inferior derecha
         ];
 
         let local = |p: Point<f64, Logical>| [(p.x - ax0 as f64) as f32, (p.y - ay0 as f64) as f32];

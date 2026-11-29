@@ -14,6 +14,7 @@ mod fondo;
 mod grabs;
 mod input;
 mod lanzador;
+mod recorte;
 mod state;
 mod texto;
 #[cfg(feature = "tty")]
