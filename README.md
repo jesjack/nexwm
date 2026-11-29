@@ -66,6 +66,18 @@ cargo test --workspace
 Desde otra terminal puedes abrir apps dentro de NexWM con `WAYLAND_DISPLAY=wayland-1 <app>`
 (el nombre del socket sale en el log).
 
+### En un teléfono Android (sin PC)
+
+Con [Termux](https://termux.dev), la app [Termux:X11](https://github.com/termux/termux-x11/releases) y
+`pkg install proot-distro termux-x11-nightly && proot-distro install debian`:
+
+```sh
+tools/android/probar.sh preparar   # una vez: Rust y librerías dentro de Debian
+tools/android/probar.sh            # compila y abre NexWM en Termux:X11
+```
+
+Renderiza por CPU (llvmpipe), así que sirve también como prueba de equipo sin GPU.
+
 ## Licencia
 
 MIT. `crates/nexwm` parte de *smallvil* (Smithay, MIT).
