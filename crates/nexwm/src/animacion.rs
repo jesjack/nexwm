@@ -132,6 +132,7 @@ pub struct AnimVentana {
     /// Hover de los botones (familia `control`: presión elástica).
     pub hover_cerrar: Valor,
     pub hover_max: Valor,
+    pub hover_min: Valor,
     /// Desplazamiento visual (px) que el resorte lleva a 0 al recolocar la ventana
     /// (familia `surface`: viscosa, sin rebote).
     pub dx: Valor,
@@ -147,6 +148,7 @@ impl AnimVentana {
             foco: Valor::new(motion_family::INDICATOR, 0.0),
             hover_cerrar: Valor::new(motion_family::CONTROL, 0.0),
             hover_max: Valor::new(motion_family::CONTROL, 0.0),
+            hover_min: Valor::new(motion_family::CONTROL, 0.0),
             dx: Valor::new(motion_family::SURFACE, 0.0).en_pixeles(),
             dy: Valor::new(motion_family::SURFACE, 0.0).en_pixeles(),
         }
@@ -159,6 +161,7 @@ impl AnimVentana {
             | self.foco.avanzar(ahora)
             | self.hover_cerrar.avanzar(ahora)
             | self.hover_max.avanzar(ahora)
+            | self.hover_min.avanzar(ahora)
             | self.dx.avanzar(ahora)
             | self.dy.avanzar(ahora)
     }

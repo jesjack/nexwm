@@ -9,7 +9,9 @@ DISTRO=debian
 
 # PATH sin /data/data/com.termux/...: si no, se cuela el cargo de Termux (target Android).
 DPATH=/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-dentro() { proot-distro login "$DISTRO" --shared-tmp --bind "$REPO:/nexwm" -- env PATH="$DPATH" DISPLAY=:0 LANG=C.UTF-8 NEXWM_PANTALLA_COMPLETA=1 RUST_LOG="${RUST_LOG:-info}" bash -c "$1"; }
+# Zona horaria del teléfono para el reloj de la barra.
+TZ_ANDROID="$(getprop persist.sys.timezone 2>/dev/null)"
+dentro() { proot-distro login "$DISTRO" --shared-tmp --bind "$REPO:/nexwm" -- env PATH="$DPATH" TZ="${TZ_ANDROID:-UTC}" DISPLAY=:0 LANG=C.UTF-8 NEXWM_PANTALLA_COMPLETA=1 RUST_LOG="${RUST_LOG:-info}" bash -c "$1"; }
 
 if [[ "${1:-}" == "preparar" ]]; then
   dentro 'set -e
@@ -18,7 +20,7 @@ if [[ "${1:-}" == "preparar" ]]; then
       ca-certificates curl build-essential pkg-config \
       libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libegl-dev libgles-dev libegl1 libgles2 \
       libgl1-mesa-dri libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
-      foot fonts-dejavu-core xdotool
+      foot fonts-dejavu-core xdotool tzdata
     [ -x /root/.cargo/bin/cargo ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal'
   exit 0
 fi

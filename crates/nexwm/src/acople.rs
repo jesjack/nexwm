@@ -212,13 +212,9 @@ fn deslizar(window: &Window, antes: Point<i32, Logical>, despues: Point<i32, Log
 }
 
 impl NexWm {
-    fn salida(&self) -> Option<Rectangle<i32, Logical>> {
-        self.space.outputs().next().and_then(|o| self.space.output_geometry(o))
-    }
-
     /// Lleva `window` a la zona `zona` (o la restaura con `None`).
     pub fn acoplar(&mut self, window: &Window, zona: Option<ZonaAcople>) {
-        let (Some(toplevel), Some(salida), Some(actual)) = (window.toplevel(), self.salida(), self.contenido(window)) else {
+        let (Some(toplevel), Some(salida), Some(actual)) = (window.toplevel(), self.area_util(), self.contenido(window)) else {
             return;
         };
         let mut a = acople(window);

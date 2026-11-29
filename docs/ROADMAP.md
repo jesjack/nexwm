@@ -19,10 +19,11 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Xwayland (apps X11).
 
 ## Fase 2 — Barra NexFluid propia
-- [ ] Cliente `layer-shell` en Rust (crate `nexbar`), con los tokens y resortes de `nexfluid-tokens`.
-- [ ] Ventanas abiertas (indicador líquido en la activa), escritorios, reloj, bandeja (StatusNotifierItem),
-      volumen, red y batería.
-- [ ] Redibujo solo cuando algo cambia (el reloj marca cada minuto, no cada fotograma).
+- [x] Integrada en el compositor (sin IPC, mismo render y resortes; decisión de optimización).
+- [x] Ventanas en orden de apertura con indicador líquido (resorte magnetic) en la activa; clic activa
+      o minimiza; botón minimizar en el marco; maximizar y acoplar respetan la barra.
+- [x] Reloj local que despierta al compositor una vez por minuto.
+- [ ] Escritorios, bandeja (StatusNotifierItem), volumen, red y batería.
 
 ## Fase 3 — Identidad NexFluid
 - [x] Decoraciones de servidor (xdg-decoration) con forma `membrane`: squircle por shader, borde

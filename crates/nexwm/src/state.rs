@@ -50,6 +50,13 @@ pub struct NexWm {
     /// Decoración bajo el puntero (para el efecto hover de los botones).
     pub hover: Option<(Window, crate::decoracion::Zona)>,
 
+    /// Todas las ventanas en orden de apertura (para la barra) y las minimizadas.
+    pub ventanas: Vec<Window>,
+    pub minimizadas: Vec<Window>,
+    /// Parte de la barra bajo el puntero y texto del reloj.
+    pub hover_barra: Option<crate::barra::ZonaBarra>,
+    pub reloj: String,
+
     /// Ventana que se está arrastrando y zona de acople bajo el puntero (vista previa).
     pub arrastrando: Option<Window>,
     pub vista_previa: Option<crate::acople::ZonaAcople>,
@@ -121,6 +128,10 @@ impl NexWm {
             popups,
             seat,
             hover: None,
+            ventanas: Vec::new(),
+            minimizadas: Vec::new(),
+            hover_barra: None,
+            reloj: crate::barra::texto_reloj(),
             arrastrando: None,
             vista_previa: None,
             redraw_ping: None,

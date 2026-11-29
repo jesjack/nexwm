@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 nexfluid-tokens = { path = "../nexfluid-tokens" }
 ab_glyph = "0.2"
+libc = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
 bitflags = "2.2.1"

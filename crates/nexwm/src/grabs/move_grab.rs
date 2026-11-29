@@ -57,10 +57,7 @@ impl PointerGrab<NexWm> for MoveSurfaceGrab {
         // Vista previa de acople si el puntero toca un borde de la salida.
         data.arrastrando = Some(self.window.clone());
         data.vista_previa = data
-            .space
-            .outputs()
-            .next()
-            .and_then(|o| data.space.output_geometry(o))
+            .area_util()
             .and_then(|s| crate::acople::zona_por_borde(s, event.location));
     }
 

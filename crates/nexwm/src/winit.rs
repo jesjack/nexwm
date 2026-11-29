@@ -97,6 +97,7 @@ pub fn init_winit(
     let mut backend = backend;
     let programa_marco = decoracion::compilar(backend.renderer());
     let programa_zona = decoracion::compilar_zona(backend.renderer());
+    let programa_barra = crate::barra::compilar(backend.renderer());
     let pintor = Rc::new(RefCell::new(Pintor {
         backend,
         damage_tracker: OutputDamageTracker::from_output(&output),
@@ -104,6 +105,7 @@ pub fn init_winit(
         programa_marco,
         programa_zona,
         previa: Previa::default(),
+        barra: crate::barra::PintorBarra::new(programa_barra),
         animando: false,
         last_frame: Instant::now() - FRAME,
         timer_armed: false,
@@ -162,6 +164,7 @@ struct Pintor {
     programa_marco: GlesPixelProgram,
     programa_zona: GlesPixelProgram,
     previa: Previa,
+    barra: crate::barra::PintorBarra,
     /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
     animando: bool,
     last_frame: Instant,
@@ -185,7 +188,8 @@ impl Pintor {
             if let Some(e) = self.previa.elemento() {
                 elementos.insert(fin_primera, ElementoNex::Ventana(ElementoVentana::Marco(e)));
             }
-            self.animando = animando || previa_activa;
+            let barra_activa = self.barra.elementos(renderer, state, t0, &mut elementos);
+            self.animando = animando || previa_activa || barra_activa;
             self.damage_tracker
                 .render_output(
                     renderer,
@@ -261,6 +265,7 @@ fn elementos_de_escena(
         anim.foco.ir_a(if enfocada { 1.0 } else { 0.0 }, ahora);
         anim.hover_cerrar.ir_a(if hover == Some(Zona::Cerrar) { 1.0 } else { 0.0 }, ahora);
         anim.hover_max.ir_a(if hover == Some(Zona::Maximizar) { 1.0 } else { 0.0 }, ahora);
+        anim.hover_min.ir_a(if hover == Some(Zona::Minimizar) { 1.0 } else { 0.0 }, ahora);
         animando |= anim.avanzar(ahora);
 
         // Donde se dibuja: la posición real más el desplazamiento que el resorte está deshaciendo.
@@ -274,6 +279,7 @@ fn elementos_de_escena(
                 foco: anim.foco.valor(),
                 hover_cerrar: anim.hover_cerrar.valor(),
                 hover_max: anim.hover_max.valor(),
+                hover_min: anim.hover_min.valor(),
                 opacidad,
             };
             decoracion::elementos(renderer, programa, window, contenido, visual, &mut piezas);
@@ -327,8 +333,7 @@ impl Default for Previa {
 impl Previa {
     /// Lleva los resortes hacia la zona actual (o la desvanece). `true` si sigue moviéndose.
     fn actualizar(&mut self, state: &NexWm, programa: &GlesPixelProgram, ahora: Instant) -> bool {
-        let salida = state.space.outputs().next().and_then(|o| state.space.output_geometry(o));
-        match state.vista_previa.zip(salida) {
+        match state.vista_previa.zip(state.area_util()) {
             Some((zona, salida)) => {
                 let r = zona.marco(salida);
                 if self.opacidad.valor() < 0.02 {

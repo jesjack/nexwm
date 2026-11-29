@@ -74,9 +74,17 @@ impl NexWm {
 
                 let pointer = self.seat.get_pointer().unwrap();
 
-                // Sobre una decoración ningún cliente tiene el puntero; se guarda para el hover.
-                let deco = if pointer.is_grabbed() { None } else { self.decoracion_bajo(pos) };
-                let under = if deco.is_some() { None } else { self.surface_under(pos) };
+                // La barra está encima de todo; después, las decoraciones; después, los clientes.
+                let en_barra = if pointer.is_grabbed() {
+                    None
+                } else {
+                    crate::barra::disponer(self).and_then(|d| crate::barra::zona(&d, pos))
+                };
+                if self.hover_barra != en_barra {
+                    self.hover_barra = en_barra;
+                }
+                let deco = if pointer.is_grabbed() || en_barra.is_some() { None } else { self.decoracion_bajo(pos) };
+                let under = if deco.is_some() || en_barra.is_some() { None } else { self.surface_under(pos) };
                 if self.hover.as_ref().map(|(w, z)| (w, *z)) != deco.as_ref().map(|(w, z)| (w, *z)) {
                     self.hover = deco;
                 }
@@ -102,10 +110,16 @@ impl NexWm {
 
                 let button_state = event.state();
 
-                let deco = (ButtonState::Pressed == button_state && !pointer.is_grabbed())
+                let libre = ButtonState::Pressed == button_state && !pointer.is_grabbed();
+                let en_barra = libre
+                    .then(|| crate::barra::disponer(self).map(|d| (crate::barra::zona(&d, pointer.current_location()), d)))
+                    .flatten();
+                let deco = (libre && en_barra.as_ref().is_none_or(|(z, _)| z.is_none()))
                     .then(|| self.decoracion_bajo(pointer.current_location()))
                     .flatten();
-                if let Some((window, zona)) = deco {
+                if let Some((Some(z), d)) = en_barra {
+                    self.accion_barra(z, &d);
+                } else if let Some((window, zona)) = deco {
                     self.space.raise_element(&window, true);
                     keyboard.set_focus(self, Some(window.toplevel().unwrap().wl_surface().clone()), serial);
                     self.space.elements().for_each(|w| {
@@ -203,6 +217,7 @@ impl NexWm {
         match zona {
             Zona::Cerrar => window.toplevel().unwrap().send_close(),
             Zona::Maximizar => self.alternar_maximizar(window),
+            Zona::Minimizar => self.minimizar(window),
             Zona::Titulo => {
                 if let Some(initial_window_location) = self.space.element_location(window) {
                     let grab = MoveSurfaceGrab::new(start_data, window.clone(), initial_window_location);
@@ -218,6 +233,25 @@ impl NexWm {
                     pointer.set_grab(self, grab, serial, Focus::Clear);
                 }
             }
+        }
+    }
+}
+
+impl NexWm {
+    fn accion_barra(&mut self, zona: crate::barra::ZonaBarra, d: &crate::barra::Disposicion) {
+        use crate::barra::ZonaBarra;
+        match zona {
+            ZonaBarra::Tarea(i) => {
+                if let Some(t) = d.tareas.get(i) {
+                    let w = t.window.clone();
+                    self.alternar_desde_barra(&w);
+                }
+            }
+            // Hasta que exista el lanzador, la gota abre una terminal.
+            ZonaBarra::Inicio => {
+                let _ = std::process::Command::new("foot").spawn();
+            }
+            ZonaBarra::Reloj | ZonaBarra::Fondo => {}
         }
     }
 }

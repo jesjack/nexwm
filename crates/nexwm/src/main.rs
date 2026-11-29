@@ -3,12 +3,15 @@
 mod handlers;
 
 mod acople;
+mod barra;
 mod animacion;
 mod decoracion;
 mod estilo;
 mod grabs;
 mod input;
 mod state;
+mod texto;
+mod ventanas;
 mod winit;
 
 use smithay::reexports::{
@@ -41,6 +44,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     crate::winit::init_winit(&mut event_loop, &mut data)?;
+
+    // Reloj de la barra: despierta justo al cambiar de minuto, y nada más.
+    event_loop.handle().insert_source(
+        smithay::reexports::calloop::timer::Timer::from_duration(barra::hasta_el_proximo_minuto()),
+        |_, _, data| {
+            data.state.reloj = barra::texto_reloj();
+            data.state.schedule_redraw();
+            smithay::reexports::calloop::timer::TimeoutAction::ToDuration(barra::hasta_el_proximo_minuto())
+        },
+    )?;
 
     let mut args = std::env::args().skip(1);
     let flag = args.next();

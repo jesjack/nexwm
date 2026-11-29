@@ -41,6 +41,7 @@ impl XdgShellHandler for NexWm {
         surface.with_pending_state(|s| s.decoration_mode = Some(ModoDecoracion::ServerSide));
         let wl_surface = surface.wl_surface().clone();
         let window = Window::new_wayland_window(surface);
+        self.ventanas.push(window.clone());
         // Cascada: cada ventana nueva un poco más abajo y a la derecha, con su barra visible.
         let n = self.space.elements().count() as i32 % 8;
         let loc = (BORDE + 32 + 36 * n, BORDE + ALTO_TITULO + 32 + 36 * n);
@@ -53,8 +54,14 @@ impl XdgShellHandler for NexWm {
         self.schedule_redraw();
     }
 
-    fn toplevel_destroyed(&mut self, _surface: ToplevelSurface) {
-        self.schedule_redraw();
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.ventana_cerrada(&surface);
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(w) = self.ventanas.iter().find(|w| w.toplevel() == Some(&surface)).cloned() {
+            self.minimizar(&w);
+        }
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {

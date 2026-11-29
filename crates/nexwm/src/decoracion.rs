@@ -8,12 +8,10 @@
 //! derecha) que rodean al cliente, para que el shader nunca se ejecute bajo la
 //! ventana. Las piezas solo se marcan como dañadas si su estado cambió.
 
-use std::{cell::RefCell, sync::OnceLock};
+use std::cell::RefCell;
 
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use smithay::{
     backend::{
-        allocator::Fourcc,
         renderer::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
@@ -29,11 +27,11 @@ use smithay::{
         decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as ModoDecoracion,
         shell::server::xdg_toplevel,
     },
-    utils::{Logical, Point, Rectangle, Size, Transform},
+    utils::{Logical, Point, Rectangle},
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::{estilo::*, grabs::resize_grab::ResizeEdge};
+use crate::{estilo::*, grabs::resize_grab::ResizeEdge, texto};
 
 smithay::backend::renderer::element::render_elements! {
     /// Lo que compone una ventana: su cliente (con popups), el marco y el título.
@@ -58,6 +56,7 @@ pub struct Visual {
     /// Hover de los botones; puede pasar de 1 por el rebote elástico.
     pub hover_cerrar: f32,
     pub hover_max: f32,
+    pub hover_min: f32,
     pub opacidad: f32,
 }
 
@@ -67,6 +66,7 @@ pub enum Zona {
     Titulo,
     Cerrar,
     Maximizar,
+    Minimizar,
     Borde(ResizeEdge),
 }
 
@@ -94,12 +94,13 @@ pub fn marco(contenido: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
     )
 }
 
-/// Centros de los botones [cerrar, maximizar] en coordenadas absolutas.
-fn centros_botones(m: Rectangle<i32, Logical>) -> [Point<f64, Logical>; 2] {
+/// Centros de los botones [cerrar, maximizar, minimizar] en coordenadas absolutas.
+fn centros_botones(m: Rectangle<i32, Logical>) -> [Point<f64, Logical>; 3] {
     let y = (m.loc.y + BORDE) as f64 + ALTO_TITULO as f64 / 2.0;
     let cerrar = (m.loc.x + m.size.w - BORDE - (ALTO_TITULO - BOTON) / 2) as f64 - BOTON as f64 / 2.0;
     let maximizar = cerrar - (BOTON + BOTON_GAP) as f64;
-    [(cerrar, y).into(), (maximizar, y).into()]
+    let minimizar = maximizar - (BOTON + BOTON_GAP) as f64;
+    [(cerrar, y).into(), (maximizar, y).into(), (minimizar, y).into()]
 }
 
 /// Qué parte de la decoración hay en `p`, o `None` si está fuera o sobre el cliente.
@@ -116,13 +117,16 @@ pub fn zona(contenido: Rectangle<i32, Logical>, p: Point<f64, Logical>, maximiza
     }
 
     let r = BOTON as f64 / 2.0;
-    let [cerrar, maximizar] = centros_botones(m);
+    let [cerrar, maximizar, minimizar] = centros_botones(m);
     let dist = |c: Point<f64, Logical>| ((p.x - c.x).powi(2) + (p.y - c.y).powi(2)).sqrt();
     if dist(cerrar) <= r {
         return Some(Zona::Cerrar);
     }
     if dist(maximizar) <= r {
         return Some(Zona::Maximizar);
+    }
+    if dist(minimizar) <= r {
+        return Some(Zona::Minimizar);
     }
 
     if !maximizada {
@@ -174,6 +178,7 @@ uniform float u_difuso;
 uniform float u_sombra_y;
 uniform vec4 u_cerrar;     // centro x, centro y, radio, hover (0/1)
 uniform vec4 u_max;
+uniform vec4 u_min;
 uniform vec4 u_icono;
 uniform vec4 u_hover;
 uniform vec4 u_peligro;
@@ -199,7 +204,9 @@ float segmento(vec2 p, vec2 a, vec2 b) {
 
 vec4 sobre(vec4 arriba, vec4 abajo) { return arriba + abajo * (1.0 - arriba.a); }
 
-vec4 boton(vec2 p, vec4 b, bool cerrar) {
+// tipo: 0 cerrar (✕), 1 maximizar (□), 2 minimizar (–)
+vec4 boton(vec2 p, vec4 b, float tipo) {
+    bool cerrar = tipo < 0.5;
     // b.w es el hover animado (resorte elástico): el círculo crece con el rebote.
     float h = clamp(b.w, 0.0, 1.0);
     float radio = b.z * (0.78 + 0.22 * b.w);
@@ -210,9 +217,11 @@ vec4 boton(vec2 p, vec4 b, bool cerrar) {
     if (cerrar) {
         di = min(segmento(p, b.xy + vec2(-k, -k), b.xy + vec2(k, k)),
                  segmento(p, b.xy + vec2(-k, k), b.xy + vec2(k, -k)));
-    } else {
+    } else if (tipo < 1.5) {
         vec2 q = abs(p - b.xy) - vec2(k);
         di = abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+    } else {
+        di = segmento(p, b.xy + vec2(-k, 0.0), b.xy + vec2(k, 0.0));
     }
     float trazo = clamp(1.15 - di, 0.0, 1.0);
     vec4 icono = cerrar ? mix(u_icono, u_icono_peligro, h) : u_icono;
@@ -233,8 +242,9 @@ void main() {
         bool barra = p.y < u_titulo;
         vec4 m = mix(u_linea, barra ? u_barra : vec4(0.0), dentro);
         if (barra) {
-            m = sobre(boton(p, u_cerrar, true), m);
-            m = sobre(boton(p, u_max, false), m);
+            m = sobre(boton(p, u_cerrar, 0.0), m);
+            m = sobre(boton(p, u_max, 1.0), m);
+            m = sobre(boton(p, u_min, 2.0), m);
         }
         color = sobre(m * cobertura, color);
     }
@@ -242,7 +252,7 @@ void main() {
 }
 "#;
 
-const UNIFORMES: [(&str, UniformType); 18] = [
+const UNIFORMES: [(&str, UniformType); 19] = [
     ("u_origen", UniformType::_2f),
     ("u_marco", UniformType::_4f),
     ("u_radio", UniformType::_1f),
@@ -256,6 +266,7 @@ const UNIFORMES: [(&str, UniformType); 18] = [
     ("u_sombra_y", UniformType::_1f),
     ("u_cerrar", UniformType::_4f),
     ("u_max", UniformType::_4f),
+    ("u_min", UniformType::_4f),
     ("u_icono", UniformType::_4f),
     ("u_hover", UniformType::_4f),
     ("u_peligro", UniformType::_4f),
@@ -271,73 +282,6 @@ pub fn compilar(renderer: &mut GlesRenderer) -> GlesPixelProgram {
 }
 
 // ------------------------------------------------------------------ texto
-
-static FUENTE: &[u8] = include_bytes!("../assets/fonts/Geist-Medium.ttf");
-
-fn fuente() -> &'static FontRef<'static> {
-    static F: OnceLock<FontRef<'static>> = OnceLock::new();
-    F.get_or_init(|| FontRef::try_from_slice(FUENTE).expect("Geist-Medium.ttf"))
-}
-
-/// Rasteriza `texto` en ARGB8888 premultiplicado, recortando con «…» a `ancho_max`.
-fn rasterizar(texto: &str, color: nexfluid_tokens::Rgba, ancho_max: i32) -> Option<(Vec<u8>, Size<i32, Logical>)> {
-    let f = fuente().as_scaled(PxScale::from(TAM_TEXTO));
-    let ancho = |s: &str| -> f32 {
-        let mut x = 0.0;
-        let mut prev = None;
-        for c in s.chars() {
-            let g = f.glyph_id(c);
-            if let Some(p) = prev {
-                x += f.kern(p, g);
-            }
-            x += f.h_advance(g);
-            prev = Some(g);
-        }
-        x
-    };
-
-    let mut s: String = texto.chars().filter(|c| !c.is_control()).collect();
-    if ancho(&s) > ancho_max as f32 {
-        while !s.is_empty() && ancho(&format!("{s}…")) > ancho_max as f32 {
-            s.pop();
-        }
-        s.push('…');
-    }
-    let w = ancho(&s).ceil() as i32;
-    let h = (f.ascent() - f.descent()).ceil() as i32;
-    if w <= 0 || h <= 0 {
-        return None;
-    }
-
-    let mut px = vec![0u8; (w * h * 4) as usize];
-    let (mut x, mut prev) = (0.0f32, None);
-    for c in s.chars() {
-        let id = f.glyph_id(c);
-        if let Some(p) = prev {
-            x += f.kern(p, id);
-        }
-        let glyph = id.with_scale_and_position(PxScale::from(TAM_TEXTO), ab_glyph::point(x, f.ascent()));
-        if let Some(o) = fuente().outline_glyph(glyph) {
-            let b = o.px_bounds();
-            o.draw(|gx, gy, cov| {
-                let (px_x, px_y) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
-                if px_x < 0 || px_y < 0 || px_x >= w || px_y >= h {
-                    return;
-                }
-                let i = ((px_y * w + px_x) * 4) as usize;
-                let a = (color.a * cov).min(1.0);
-                // ARGB8888 en memoria (little endian): B, G, R, A — premultiplicado.
-                px[i] = (color.b * a * 255.0) as u8;
-                px[i + 1] = (color.g * a * 255.0) as u8;
-                px[i + 2] = (color.r * a * 255.0) as u8;
-                px[i + 3] = (a * 255.0) as u8;
-            });
-        }
-        x += f.h_advance(id);
-        prev = Some(id);
-    }
-    Some((px, (w, h).into()))
-}
 
 fn titulo(window: &Window) -> String {
     window
@@ -394,20 +338,16 @@ pub fn elementos(
     let t = tema();
 
     // ---- título (solo se rasteriza si cambió el texto, el foco o el espacio)
-    let ancho_max = m.size.w - 2 * BORDE - 2 * PAD_X - 2 * (BOTON + BOTON_GAP);
+    let ancho_max = m.size.w - 2 * BORDE - 2 * PAD_X - 3 * (BOTON + BOTON_GAP);
     let texto = titulo(window);
     let vigente = matches!(&deco.texto, Some((s, f, a, _)) if *s == texto && *f == enfocada && *a == ancho_max);
     if !vigente {
         let color = if enfocada { t.fg } else { t.fg_muted };
-        deco.texto = rasterizar(&texto, color, ancho_max.max(0)).map(|(px, tam)| {
-            let buf = MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (tam.w, tam.h), 1, Transform::Normal, None);
-            (texto, enfocada, ancho_max, buf)
-        });
+        let recortado = texto::recortar(&texto, TAM_TEXTO, ancho_max.max(0) as f32);
+        deco.texto = texto::buffer(&recortado, color, TAM_TEXTO).map(|(buf, _)| (texto, enfocada, ancho_max, buf));
     }
     if let Some((_, _, _, buf)) = &deco.texto {
-        let alto = (fuente().as_scaled(PxScale::from(TAM_TEXTO)).ascent()
-            - fuente().as_scaled(PxScale::from(TAM_TEXTO)).descent())
-        .ceil() as i32;
+        let alto = texto::alto(TAM_TEXTO);
         let pos = (
             (m.loc.x + BORDE + PAD_X) as f64,
             (m.loc.y + BORDE + (ALTO_TITULO - alto) / 2) as f64,
@@ -445,10 +385,11 @@ pub fn elementos(
         ];
 
         let local = |p: Point<f64, Logical>| [(p.x - ax0 as f64) as f32, (p.y - ay0 as f64) as f32];
-        let [c_cerrar, c_max] = centros_botones(m);
+        let [c_cerrar, c_max, c_min] = centros_botones(m);
         let r = BOTON as f32 / 2.0;
         let [cx, cy] = local(c_cerrar);
         let [mx, my] = local(c_max);
+        let [nx, ny] = local(c_min);
         let fuerza_sombra = if maximizada { 0.0 } else { mezcla(0.55, 1.0, f) };
 
         let comunes = vec![
@@ -464,6 +405,7 @@ pub fn elementos(
             Uniform::new("u_sombra_y", sombra_y as f32),
             Uniform::new("u_cerrar", [cx, cy, r, visual.hover_cerrar]),
             Uniform::new("u_max", [mx, my, r, visual.hover_max]),
+            Uniform::new("u_min", [nx, ny, r, visual.hover_min]),
             Uniform::new("u_icono", pm(mezclar(t.fg_subtle, t.fg_muted, f))),
             Uniform::new("u_hover", pm(t.surface_sunken)),
             Uniform::new("u_peligro", pm(t.danger)),
