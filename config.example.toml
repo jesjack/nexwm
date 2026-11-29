@@ -1,0 +1,18 @@
+# Configuración de NexWM. Se lee al iniciar sesión.
+
+# Tema de color NexFluid:
+#   editorial-dark, editorial-light, pulse-dark, pulse-light, monochrome-ink, chromatic-fluid
+tema = "editorial-dark"
+
+# Dirección de diseño (cuánta «materia» lleva la interfaz):
+#   native, fluid-editorial, living-matter, kinetic-minimal
+direccion = "native"
+
+# Movimiento: "completo" o "reducido" (todo inmediato, sin animaciones).
+movimiento = "completo"
+
+# Terminal para las apps con Terminal=true.
+terminal = "foot"
+
+# Programas que se abren al iniciar.
+inicio = ["foot"]

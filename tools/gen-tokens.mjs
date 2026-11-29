@@ -89,7 +89,9 @@ s += `}\n\n`;
 // ---- direcciones
 const dirIds = Object.keys(DIRECTIONS);
 s += `#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub enum DirectionId { ${dirIds.map(pascal).join(', ')} }\n\n`;
-s += `impl DirectionId {\n    pub const fn direction(self) -> &'static Direction {\n        match self {\n`;
+s += `impl DirectionId {\n    pub const ALL: [DirectionId; ${dirIds.length}] = [${dirIds.map((d) => 'DirectionId::' + pascal(d)).join(', ')}];\n`;
+s += `    pub const fn slug(self) -> &'static str { match self { ${dirIds.map((d) => `DirectionId::${pascal(d)} => "${d}"`).join(', ')} } }\n`;
+s += `    pub const fn direction(self) -> &'static Direction {\n        match self {\n`;
 for (const k of dirIds) {
   const d = DIRECTIONS[k];
   s += `            DirectionId::${pascal(k)} => &Direction { name: ${JSON.stringify(d.name)}, surface_shape: ShapeId::${pascal(d.surfaceShape)}, control_shape: ShapeId::${pascal(d.controlShape)}, content_shape: ShapeId::${pascal(d.contentShape)}, attract: ${f(d.attract)}, press: ${f(d.press)}, edge: ${f(d.edge)}, edge_active: ${f(d.edgeActive)}, meniscus: ${f(d.meniscus)}, glow: ${f(d.glow)}, zone: ${f(d.zone)}, gap: ${px(d.gap)}, amplitude: ${f(d.amplitude)} },\n`;

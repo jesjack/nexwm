@@ -19,7 +19,7 @@ use smithay::{
 use crate::{
     acople::ZonaAcople,
     decoracion::{self, ElementoNex, ElementoVentana, Zona},
-    estilo::{exponente_esquina, pm, radio, tema, DIRECCION, SOMBRA, SOMBRA_Y},
+    estilo::{exponente_esquina, pm, radio, tema, direccion, SOMBRA, SOMBRA_Y},
     state::NexWm,
 };
 
@@ -180,7 +180,7 @@ impl PintorDisenos {
                 Uniform::new("u_exp", exponente_esquina()),
                 Uniform::new("u_fondo", pm(t.surface_raised)),
                 Uniform::new("u_linea", pm(t.border)),
-                Uniform::new("u_trazo", DIRECCION.direction().edge),
+                Uniform::new("u_trazo", direccion().edge),
                 Uniform::new("u_sombra", pm(t.depth)),
                 Uniform::new("u_difuso", SOMBRA as f32),
                 Uniform::new("u_sombra_y", SOMBRA_Y as f32),

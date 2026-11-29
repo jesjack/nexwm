@@ -16,7 +16,7 @@ use smithay::{
 use crate::{
     animacion::AnimVentana,
     decoracion,
-    estilo::{ALTO_TITULO, BORDE, DIRECCION},
+    estilo::{ALTO_TITULO, BORDE, direccion},
     state::NexWm,
 };
 
@@ -72,7 +72,7 @@ impl ZonaAcople {
     /// Rectángulo del **marco** (exterior) de la zona dentro de `salida`.
     pub fn marco(self, salida: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         let (x0, x1, y0, y1) = self.fracciones();
-        let g = if self == ZonaAcople::Max { 0.0 } else { DIRECCION.direction().gap as f64 };
+        let g = if self == ZonaAcople::Max { 0.0 } else { direccion().gap as f64 };
         // Medio gap entre ventanas vecinas y gap completo contra el borde de la salida.
         let lado = |borde: bool| if borde { g } else { g / 2.0 };
         let (w, h) = (salida.size.w as f64, salida.size.h as f64);
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn mitades_con_gap() {
-        let g = DIRECCION.direction().gap as i32;
+        let g = direccion().gap as i32;
         let i = ZonaAcople::Izq.marco(salida());
         let d = ZonaAcople::Der.marco(salida());
         assert_eq!(i.loc.x, g);

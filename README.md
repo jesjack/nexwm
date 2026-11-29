@@ -82,6 +82,21 @@ tools/android/probar.sh            # compila y abre NexWM en Termux:X11
 
 Renderiza por CPU (llvmpipe), así que sirve también como prueba de equipo sin GPU.
 
+## Configuración
+
+`~/.config/nexwm/config.toml` (se crea al primer arranque; ejemplo en
+[`config.example.toml`](config.example.toml)): tema, dirección de diseño, movimiento
+reducido, terminal y programas al iniciar. Se lee una vez al iniciar sesión.
+
+## Uso
+
+| Acción | Cómo |
+|---|---|
+| Lanzador de apps | Gota de la barra, Super sola o Ctrl+Alt+Espacio |
+| Acoplar | Arrastrar a bordes/esquinas, Super/Ctrl+Alt + flechas, o el menú del botón maximizar |
+| Maximizar / restaurar | Botón, doble clic en la barra de título o Super/Ctrl+Alt + ↑/↓ |
+| Minimizar / activar | Botón «–» o clic en la tarea de la barra |
+
 ## Licencia
 
 MIT. `crates/nexwm` parte de *smallvil* (Smithay, MIT). La fuente Geist

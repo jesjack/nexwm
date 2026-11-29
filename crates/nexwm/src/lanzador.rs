@@ -23,7 +23,7 @@ use crate::{
     animacion::Valor,
     barra,
     decoracion::{ElementoNex, ElementoVentana},
-    estilo::{exponente_esquina, pm, pm_alfa, radio, tema, DIRECCION, SOMBRA, SOMBRA_Y},
+    estilo::{exponente_esquina, pm, pm_alfa, radio, tema, direccion, SOMBRA, SOMBRA_Y},
     state::NexWm,
     texto::{self, CacheTexto},
 };
@@ -243,7 +243,7 @@ impl Lanzador {
     pub fn abrir_seleccionada(&self) {
         if let Some(app) = self.seleccionada() {
             let cmd = if app.terminal {
-                format!("foot -e {}", app.exec)
+                format!("{} -e {}", crate::config::config().terminal, app.exec)
             } else {
                 app.exec.clone()
             };
@@ -265,7 +265,7 @@ pub struct Disposicion {
 pub fn disponer(state: &NexWm, l: &Lanzador) -> Option<Disposicion> {
     let util = state.area_util()?;
     let b = barra::disponer(state)?;
-    let g = DIRECCION.direction().gap as i32;
+    let g = direccion().gap as i32;
     let ancho = ANCHO.min(util.size.w - 2 * g);
     let alto = ALTO_MAX.min(util.size.h - 2 * g);
     let panel = Rectangle::new((b.panel.loc.x, b.panel.loc.y - g - alto).into(), (ancho, alto).into());
@@ -499,7 +499,7 @@ impl PintorLanzador {
             Uniform::new("u_exp", exponente_esquina()),
             Uniform::new("u_fondo", pm_alfa(t.surface_raised, a)),
             Uniform::new("u_linea", pm_alfa(t.border, a)),
-            Uniform::new("u_trazo", DIRECCION.direction().edge),
+            Uniform::new("u_trazo", direccion().edge),
             Uniform::new("u_sombra", pm_alfa(t.depth, a)),
             Uniform::new("u_difuso", SOMBRA as f32),
             Uniform::new("u_sombra_y", SOMBRA_Y as f32),

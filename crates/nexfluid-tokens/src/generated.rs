@@ -514,6 +514,8 @@ pub mod motion_family {
 pub enum DirectionId { FluidEditorial, LivingMatter, KineticMinimal, Native }
 
 impl DirectionId {
+    pub const ALL: [DirectionId; 4] = [DirectionId::FluidEditorial, DirectionId::LivingMatter, DirectionId::KineticMinimal, DirectionId::Native];
+    pub const fn slug(self) -> &'static str { match self { DirectionId::FluidEditorial => "fluid-editorial", DirectionId::LivingMatter => "living-matter", DirectionId::KineticMinimal => "kinetic-minimal", DirectionId::Native => "native" } }
     pub const fn direction(self) -> &'static Direction {
         match self {
             DirectionId::FluidEditorial => &Direction { name: "A · Fluid Editorial", surface_shape: ShapeId::Editorial, control_shape: ShapeId::Capsule, content_shape: ShapeId::Editorial, attract: 2.0, press: 0.01, edge: 1.0, edge_active: 1.5, meniscus: 0.0, glow: 0.0, zone: 0.4, gap: 2.0, amplitude: 0.7 },

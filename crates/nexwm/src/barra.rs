@@ -22,7 +22,7 @@ use smithay::{
 use crate::{
     animacion::Valor,
     decoracion::{ElementoNex, ElementoVentana},
-    estilo::{exponente_esquina, pm, pm_alfa, radio, tema, DIRECCION, SOMBRA, SOMBRA_Y},
+    estilo::{exponente_esquina, pm, pm_alfa, radio, tema, direccion, SOMBRA, SOMBRA_Y},
     state::NexWm,
     texto::{self, CacheTexto},
 };
@@ -37,7 +37,7 @@ const ANCHO_TAREA_MIN: i32 = 44;
 const ANCHO_TAREA_MAX: i32 = 220;
 
 fn margen() -> i32 {
-    DIRECCION.direction().gap as i32
+    direccion().gap as i32
 }
 
 /// Alto reservado abajo para la barra (barra + su margen inferior).
@@ -393,7 +393,7 @@ impl PintorBarra {
             Uniform::new("u_exp", exponente_esquina()),
             Uniform::new("u_fondo", pm(t.surface_raised)),
             Uniform::new("u_linea", pm(t.border)),
-            Uniform::new("u_trazo", DIRECCION.direction().edge),
+            Uniform::new("u_trazo", direccion().edge),
             Uniform::new("u_sombra", pm(t.depth)),
             Uniform::new("u_difuso", SOMBRA as f32),
             Uniform::new("u_sombra_y", SOMBRA_Y as f32),

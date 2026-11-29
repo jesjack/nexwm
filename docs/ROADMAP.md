@@ -13,7 +13,8 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 ## Fase 1 — Compositor real
 - [ ] Backend **udev/DRM/KMS + libinput + libseat** para arrancar desde una TTY (sesión propia).
 - [ ] Multi-monitor, escalado fraccional, hotplug.
-- [ ] Configuración en `~/.config/nexwm/config.toml`: tema, dirección, densidad, atajos, programas al inicio.
+- [x] Configuración en `~/.config/nexwm/config.toml`: tema, dirección, movimiento, terminal, programas al inicio.
+- [ ] Atajos configurables y recarga sin reiniciar.
 - [ ] Atajos de teclado (lanzar terminal, cerrar, cambiar de foco, mover a escritorio).
 - [ ] Escritorios virtuales.
 - [ ] Xwayland (apps X11).

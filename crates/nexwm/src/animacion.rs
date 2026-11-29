@@ -4,7 +4,7 @@
 //! depende de cuántos fotogramas haya, así que un fotograma lento o perdido no
 //! cambia la trayectoria. Un valor asentado no consume nada y no pide fotogramas.
 
-use std::{sync::OnceLock, time::Instant};
+use std::time::Instant;
 
 use nexfluid_tokens::{motion_family, MotionPreset, Spring, SpringState};
 
@@ -14,10 +14,9 @@ const DT_MAX: f32 = 0.1;
 /// Por debajo de 1/255 no se distingue ni en opacidad ni (para la escala usada) en posición.
 const REPOSO: f32 = 1.0 / 255.0;
 
-/// `NEXWM_SIN_MOVIMIENTO=1`: movimiento reducido, todo es inmediato.
+/// Movimiento reducido (`movimiento = "reducido"` o `NEXWM_SIN_MOVIMIENTO=1`): todo inmediato.
 pub fn sin_movimiento() -> bool {
-    static V: OnceLock<bool> = OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("NEXWM_SIN_MOVIMIENTO").is_some_and(|v| v != "0"))
+    crate::config::config().movimiento_reducido
 }
 
 #[derive(Debug, Clone, Copy)]

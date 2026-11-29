@@ -1,15 +1,18 @@
 //! Estilo de NexWM derivado de los tokens NexFluid.
 //!
-//! Todo es `const` o se calcula de constantes: no hay nada que leer al arrancar.
-//! Cuando exista `config.toml`, el tema y la dirección saldrán de ahí.
+//! El tema y la dirección salen de `config.toml` (leído una vez al arrancar);
+//! el resto son constantes derivadas de los tokens.
 
-use nexfluid_tokens::{DirectionId, Rgba, Theme, ThemeId, DENSITY_COMPACT};
+use nexfluid_tokens::{Direction, Rgba, Theme, DENSITY_COMPACT};
 
-pub const TEMA: ThemeId = ThemeId::EditorialDark;
-pub const DIRECCION: DirectionId = DirectionId::Native;
+use crate::config::config;
 
 pub fn tema() -> &'static Theme {
-    TEMA.theme()
+    config().tema.theme()
+}
+
+pub fn direccion() -> &'static Direction {
+    config().direccion.direction()
 }
 
 /// Alto de la barra de título: control compacto de NexFluid (34 px).
@@ -35,17 +38,17 @@ pub const PAD_X: i32 = DENSITY_COMPACT.pad_x as i32;
 pub const TAM_TEXTO: f32 = 13.0;
 
 pub fn radio() -> f32 {
-    let dir = DIRECCION.direction();
+    let dir = direccion();
     dir.surface_shape.shape().radius.resolve(ALTO_TITULO as f32 * 2.0)
 }
 
 /// Exponente de la esquina superelíptica: 2 = círculo, más alto = squircle.
 pub fn exponente_esquina() -> f32 {
-    2.0 + 2.0 * DIRECCION.direction().surface_shape.shape().smoothing
+    2.0 + 2.0 * direccion().surface_shape.shape().smoothing
 }
 
 pub fn trazo(enfocada: bool) -> f32 {
-    let dir = DIRECCION.direction();
+    let dir = direccion();
     if enfocada {
         dir.edge_active
     } else {

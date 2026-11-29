@@ -5,6 +5,7 @@ mod handlers;
 mod acople;
 mod barra;
 mod animacion;
+mod config;
 mod decoracion;
 mod disenos;
 mod estilo;
@@ -69,12 +70,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arg = args.next();
 
     match (flag.as_deref(), arg) {
-        (Some("-c") | Some("--command"), Some(command)) => {
-            std::process::Command::new(command).spawn().ok();
-        }
-        _ => {
-            std::process::Command::new("foot").spawn().ok();
-        }
+        (Some("-c") | Some("--command"), Some(command)) => lanzador::lanzar(&command),
+        // Sin -c: los programas de inicio de config.toml.
+        _ => config::config().inicio.iter().for_each(|c| lanzador::lanzar(c)),
     }
 
     event_loop.run(None, &mut data, move |data| {
