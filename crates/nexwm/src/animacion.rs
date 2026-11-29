@@ -25,6 +25,8 @@ pub struct Valor {
     estado: SpringState,
     objetivo: f32,
     resorte: Spring,
+    /// Distancia al objetivo por debajo de la cual se da por asentado.
+    reposo: f32,
     /// `None` = asentado: no hay reloj corriendo.
     ultimo: Option<Instant>,
 }
@@ -38,8 +40,15 @@ impl Valor {
             },
             objetivo: inicial,
             resorte: preset.params().spring,
+            reposo: REPOSO,
             ultimo: None,
         }
+    }
+
+    /// Para valores en píxeles: basta con llegar a un cuarto de píxel.
+    pub fn en_pixeles(mut self) -> Self {
+        self.reposo = 0.25;
+        self
     }
 
     pub fn valor(&self) -> f32 {
@@ -67,12 +76,39 @@ impl Valor {
         }
     }
 
+    /// Suma `delta` al valor actual y deja que el resorte lo devuelva a su objetivo
+    /// (p. ej. desplazamiento visual tras recolocar una ventana).
+    pub fn empujar(&mut self, delta: f32, ahora: Instant) {
+        if sin_movimiento() || delta == 0.0 {
+            return;
+        }
+        self.estado.value += delta;
+        if self.ultimo.is_none() {
+            self.ultimo = Some(ahora);
+        }
+    }
+
+    /// Coloca el valor (y el objetivo) en `v` sin animar.
+    pub fn fijar(&mut self, v: f32) {
+        self.objetivo = v;
+        self.detener();
+    }
+
+    /// Salta al objetivo sin animar.
+    pub fn detener(&mut self) {
+        self.estado = SpringState {
+            value: self.objetivo,
+            velocity: 0.0,
+        };
+        self.ultimo = None;
+    }
+
     /// Avanza hasta `ahora`. Devuelve `true` si sigue en movimiento.
     pub fn avanzar(&mut self, ahora: Instant) -> bool {
         let Some(ultimo) = self.ultimo else { return false };
         let dt = (ahora - ultimo).as_secs_f32().min(DT_MAX);
         self.estado = self.resorte.step(self.estado, self.objetivo, dt);
-        if Spring::settled(self.estado, self.objetivo, REPOSO) {
+        if Spring::settled(self.estado, self.objetivo, self.reposo) {
             self.estado = SpringState {
                 value: self.objetivo,
                 velocity: 0.0,
@@ -96,6 +132,10 @@ pub struct AnimVentana {
     /// Hover de los botones (familia `control`: presión elástica).
     pub hover_cerrar: Valor,
     pub hover_max: Valor,
+    /// Desplazamiento visual (px) que el resorte lleva a 0 al recolocar la ventana
+    /// (familia `surface`: viscosa, sin rebote).
+    pub dx: Valor,
+    pub dy: Valor,
 }
 
 impl AnimVentana {
@@ -107,6 +147,8 @@ impl AnimVentana {
             foco: Valor::new(motion_family::INDICATOR, 0.0),
             hover_cerrar: Valor::new(motion_family::CONTROL, 0.0),
             hover_max: Valor::new(motion_family::CONTROL, 0.0),
+            dx: Valor::new(motion_family::SURFACE, 0.0).en_pixeles(),
+            dy: Valor::new(motion_family::SURFACE, 0.0).en_pixeles(),
         }
     }
 
@@ -117,6 +159,8 @@ impl AnimVentana {
             | self.foco.avanzar(ahora)
             | self.hover_cerrar.avanzar(ahora)
             | self.hover_max.avanzar(ahora)
+            | self.dx.avanzar(ahora)
+            | self.dy.avanzar(ahora)
     }
 }
 

@@ -13,7 +13,9 @@ use smithay::{
     backend::{
         renderer::{
             damage::OutputDamageTracker,
-            element::{utils::RescaleRenderElement, AsRenderElements},
+            element::{utils::RescaleRenderElement, AsRenderElements, Kind},
+            gles::element::PixelShaderElement,
+            utils::with_renderer_surface_state,
             gles::{GlesPixelProgram, GlesRenderer},
         },
         winit::{self, WinitEvent, WinitGraphicsBackend},
@@ -28,11 +30,11 @@ use smithay::{
         dpi::{LogicalSize, PhysicalPosition},
         window::Window as WinitWindow,
     },
-    utils::{Scale, Transform},
+    utils::{Logical, Point, Rectangle, Scale, Transform},
 };
 
 use crate::{
-    animacion::AnimVentana,
+    animacion::{AnimVentana, Valor},
     decoracion::{self, ElementoNex, ElementoVentana, Visual, Zona},
     CalloopData, NexWm,
 };
@@ -94,11 +96,14 @@ pub fn init_winit(
     // que llega otro evento de X, y los clientes no se verían hasta mover el ratón.
     let mut backend = backend;
     let programa_marco = decoracion::compilar(backend.renderer());
+    let programa_zona = decoracion::compilar_zona(backend.renderer());
     let pintor = Rc::new(RefCell::new(Pintor {
         backend,
         damage_tracker: OutputDamageTracker::from_output(&output),
         output: output.clone(),
         programa_marco,
+        programa_zona,
+        previa: Previa::default(),
         animando: false,
         last_frame: Instant::now() - FRAME,
         timer_armed: false,
@@ -155,6 +160,8 @@ struct Pintor {
     damage_tracker: OutputDamageTracker,
     output: Output,
     programa_marco: GlesPixelProgram,
+    programa_zona: GlesPixelProgram,
+    previa: Previa,
     /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
     animando: bool,
     last_frame: Instant,
@@ -172,8 +179,13 @@ impl Pintor {
         let t0 = Instant::now();
         let damage = {
             let (renderer, mut framebuffer) = self.backend.bind().unwrap();
-            let (elementos, animando) = elementos_de_escena(renderer, &self.programa_marco, state, t0);
-            self.animando = animando;
+            let (mut elementos, animando, fin_primera) = elementos_de_escena(renderer, &self.programa_marco, state, t0);
+            // La vista previa de acople va justo debajo de la ventana arrastrada (la de arriba).
+            let previa_activa = self.previa.actualizar(state, &self.programa_zona, t0);
+            if let Some(e) = self.previa.elemento() {
+                elementos.insert(fin_primera, ElementoNex::Ventana(ElementoVentana::Marco(e)));
+            }
+            self.animando = animando || previa_activa;
             self.damage_tracker
                 .render_output(
                     renderer,
@@ -225,16 +237,18 @@ fn elementos_de_escena(
     programa: &GlesPixelProgram,
     state: &NexWm,
     ahora: Instant,
-) -> (Vec<ElementoNex>, bool) {
+) -> (Vec<ElementoNex>, bool, usize) {
     let foco = state.seat.get_keyboard().and_then(|k| k.current_focus());
     let mut salida = Vec::new();
     let mut animando = false;
+    let mut fin_primera = 0;
     for window in state.space.elements().rev() {
         let Some(contenido) = state.contenido(window) else { continue };
-        let origen = (contenido.loc - window.geometry().loc).to_physical_precise_round(1.0);
 
-        let mut piezas: Vec<ElementoVentana> = window.render_elements(renderer, origen, Scale::from(1.0), 1.0);
-        if piezas.is_empty() {
+        let con_buffer = window.toplevel().is_some_and(|t| {
+            with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
+        });
+        if !con_buffer {
             // Aún sin búfer: no hay nada que mostrar ni animar todavía.
             continue;
         }
@@ -249,11 +263,12 @@ fn elementos_de_escena(
         anim.hover_max.ir_a(if hover == Some(Zona::Maximizar) { 1.0 } else { 0.0 }, ahora);
         animando |= anim.avanzar(ahora);
 
+        // Donde se dibuja: la posición real más el desplazamiento que el resorte está deshaciendo.
+        let desplazamiento = Point::<i32, Logical>::from((anim.dx.valor().round() as i32, anim.dy.valor().round() as i32));
+        let contenido = Rectangle::new(contenido.loc + desplazamiento, contenido.size);
+        let origen = (contenido.loc - window.geometry().loc).to_physical_precise_round(1.0);
         let opacidad = anim.aparicion.unidad();
-        if opacidad < 1.0 {
-            // Las superficies ya se generaron opacas: se regeneran con la opacidad de la aparición.
-            piezas = window.render_elements(renderer, origen, Scale::from(1.0), opacidad);
-        }
+        let mut piezas: Vec<ElementoVentana> = window.render_elements(renderer, origen, Scale::from(1.0), opacidad);
         if decoracion::tiene_marco(window) {
             let visual = Visual {
                 foco: anim.foco.valor(),
@@ -276,6 +291,108 @@ fn elementos_de_escena(
         } else {
             salida.extend(piezas.into_iter().map(ElementoNex::Ventana));
         }
+        if fin_primera == 0 {
+            fin_primera = salida.len();
+        }
     }
-    (salida, animando)
+    (salida, animando, fin_primera)
+}
+
+/// Vista previa animada de la zona de acople mientras se arrastra una ventana.
+struct Previa {
+    x: Valor,
+    y: Valor,
+    w: Valor,
+    h: Valor,
+    opacidad: Valor,
+    elemento: Option<PixelShaderElement>,
+    ultimo: Option<(Rectangle<i32, Logical>, u8)>,
+}
+
+impl Default for Previa {
+    fn default() -> Self {
+        let px = || Valor::new(nexfluid_tokens::motion_family::SURFACE, 0.0).en_pixeles();
+        Self {
+            x: px(),
+            y: px(),
+            w: px(),
+            h: px(),
+            opacidad: Valor::new(nexfluid_tokens::motion_family::CONTENT, 0.0),
+            elemento: None,
+            ultimo: None,
+        }
+    }
+}
+
+impl Previa {
+    /// Lleva los resortes hacia la zona actual (o la desvanece). `true` si sigue moviéndose.
+    fn actualizar(&mut self, state: &NexWm, programa: &GlesPixelProgram, ahora: Instant) -> bool {
+        let salida = state.space.outputs().next().and_then(|o| state.space.output_geometry(o));
+        match state.vista_previa.zip(salida) {
+            Some((zona, salida)) => {
+                let r = zona.marco(salida);
+                if self.opacidad.valor() < 0.02 {
+                    // Aparece desde el marco de la ventana arrastrada y se estira hasta la zona.
+                    let desde = state
+                        .arrastrando
+                        .as_ref()
+                        .and_then(|w| state.contenido(w))
+                        .map(decoracion::marco)
+                        .unwrap_or(r);
+                    self.x.fijar(desde.loc.x as f32);
+                    self.y.fijar(desde.loc.y as f32);
+                    self.w.fijar(desde.size.w as f32);
+                    self.h.fijar(desde.size.h as f32);
+                }
+                self.x.ir_a(r.loc.x as f32, ahora);
+                self.y.ir_a(r.loc.y as f32, ahora);
+                self.w.ir_a(r.size.w as f32, ahora);
+                self.h.ir_a(r.size.h as f32, ahora);
+                self.opacidad.ir_a(1.0, ahora);
+            }
+            None => self.opacidad.ir_a(0.0, ahora),
+        }
+        let activa = self.x.avanzar(ahora)
+            | self.y.avanzar(ahora)
+            | self.w.avanzar(ahora)
+            | self.h.avanzar(ahora)
+            | self.opacidad.avanzar(ahora);
+
+        let o = self.opacidad.unidad();
+        if o < 0.004 {
+            self.elemento = None;
+            self.ultimo = None;
+            return activa;
+        }
+        let area = Rectangle::<i32, Logical>::new(
+            (self.x.valor().round() as i32, self.y.valor().round() as i32).into(),
+            (self.w.valor().round().max(1.0) as i32, self.h.valor().round().max(1.0) as i32).into(),
+        );
+        let clave = (area, (o * 255.0) as u8);
+        // Solo se toca el elemento (y por tanto se daña la pantalla) si cambió algo visible.
+        if self.ultimo != Some(clave) {
+            match &mut self.elemento {
+                Some(e) => {
+                    e.resize(area, None);
+                    e.update_uniforms(decoracion::uniformes_zona(o));
+                }
+                None => {
+                    self.elemento = Some(PixelShaderElement::new(
+                        programa.clone(),
+                        area,
+                        None,
+                        1.0,
+                        decoracion::uniformes_zona(o),
+                        Kind::Unspecified,
+                    ))
+                }
+            }
+            self.ultimo = Some(clave);
+        }
+        activa
+    }
+
+    fn elemento(&self) -> Option<PixelShaderElement> {
+        self.elemento.clone()
+    }
 }

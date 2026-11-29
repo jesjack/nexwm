@@ -17,6 +17,19 @@ pub struct MoveSurfaceGrab {
     pub initial_window_location: Point<i32, Logical>,
 }
 
+impl MoveSurfaceGrab {
+    pub fn new(start_data: PointerGrabStartData<NexWm>, window: Window, initial_window_location: Point<i32, Logical>) -> Self {
+        Self {
+            start_data,
+            window,
+            initial_window_location,
+        }
+    }
+}
+
+/// Distancia mínima antes de desacoplar: un clic en la barra no debe soltar la ventana.
+const UMBRAL_DESACOPLE: f64 = 6.0;
+
 impl PointerGrab<NexWm> for MoveSurfaceGrab {
     fn motion(
         &mut self,
@@ -29,9 +42,26 @@ impl PointerGrab<NexWm> for MoveSurfaceGrab {
         handle.motion(data, None, event);
 
         let delta = event.location - self.start_data.location;
+        if crate::acople::acople(&self.window).zona.is_some()
+            && (delta.x.abs() > UMBRAL_DESACOPLE || delta.y.abs() > UMBRAL_DESACOPLE)
+        {
+            // Ventana acoplada: al arrastrarla recupera su tamaño, pegada al puntero.
+            if let Some(loc) = data.desacoplar_al_arrastrar(&self.window, event.location) {
+                self.initial_window_location = (loc.to_f64() - delta).to_i32_round();
+            }
+        }
         let new_location = self.initial_window_location.to_f64() + delta;
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
+
+        // Vista previa de acople si el puntero toca un borde de la salida.
+        data.arrastrando = Some(self.window.clone());
+        data.vista_previa = data
+            .space
+            .outputs()
+            .next()
+            .and_then(|o| data.space.output_geometry(o))
+            .and_then(|s| crate::acople::zona_por_borde(s, event.location));
     }
 
     fn relative_motion(
@@ -57,7 +87,12 @@ impl PointerGrab<NexWm> for MoveSurfaceGrab {
         const BTN_LEFT: u32 = 0x110;
 
         if !handle.current_pressed().contains(&BTN_LEFT) {
-            // No more buttons are pressed, release the grab.
+            // Se suelta: si había vista previa, la ventana se acopla ahí.
+            data.arrastrando = None;
+            if let Some(zona) = data.vista_previa.take() {
+                let window = self.window.clone();
+                data.acoplar(&window, Some(zona));
+            }
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }

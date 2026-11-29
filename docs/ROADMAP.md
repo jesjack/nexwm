@@ -36,13 +36,15 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
       `NEXWM_SIN_MOVIMIENTO=1` las vuelve inmediatas. Solo hay fotogramas mientras un resorte se mueve.
 - [ ] Animar cerrar (necesita conservar la última imagen del cliente), maximizar/restaurar y acoples
       (`surface`/viscous).
-- [ ] **Acoplar ventanas** (todo con animación de resorte `surface`):
-  - Posiciones: maximizar, mitades (izq./der./arriba/abajo), cuartos (4 esquinas), tercios y 2/3.
-  - Arrastrando a un borde o esquina: vista previa «membrana» de la zona antes de soltar.
-  - Atajos: Super + flechas (Super + → y luego ↑ = cuarto superior derecho).
-  - Menú de diseños al pasar sobre el botón maximizar, como los Snap Layouts de Windows 11.
-  - Redimensionar el borde compartido entre dos ventanas acopladas las ajusta a ambas.
-  - Zonas configurables en `config.toml`.
+- [x] **Acoplar ventanas** con animación de resorte `surface` (viscous):
+  - [x] Maximizar, mitades, cuartos, tercios y 2/3, con el `gap` de la dirección entre ventanas.
+  - [x] Arrastrar a un borde o esquina con vista previa «membrana» animada; al arrastrar una
+        ventana acoplada recupera su tamaño bajo el puntero.
+  - [x] Super + flechas (también Ctrl + Alt + flechas): ← ½ → ⅓ → ⅔, ↑/↓ cuartos y maximizar,
+        flecha contraria restaura.
+  - [ ] Menú de diseños al pasar sobre el botón maximizar (Snap Layouts de Windows 11).
+  - [ ] Redimensionar el borde compartido entre dos ventanas acopladas las ajusta a ambas.
+  - [ ] Zonas configurables en `config.toml`.
 
 ## Fase 4 — Shell
 - [ ] Protocolos `wlr-layer-shell`, `ext-session-lock`, `wlr-screencopy`, `xdg-activation`,

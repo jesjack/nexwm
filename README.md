@@ -8,7 +8,9 @@ Ventanas flotantes normales y barra propia NexFluid. Pensado para ir fluido en e
 
 > Estado: **temprano**. Corre anidado (dentro de otra sesión o en Termux:X11), con
 > decoraciones NexFluid: barra con esquinas superelípticas, borde de acento con el foco,
-> sombra teñida, título en Geist y botones cerrar/maximizar. Lo pendiente está en
+> sombra teñida, título en Geist y botones cerrar/maximizar; animaciones con resortes
+> NexFluid y acople en mitades, cuartos y tercios (arrastrando a los bordes o con
+> Super/Ctrl+Alt + flechas). Lo pendiente está en
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Principio: la optimización es un requisito

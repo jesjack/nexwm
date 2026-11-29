@@ -497,3 +497,56 @@ fn mezcla(a: f32, b: f32, t: f32) -> f32 {
 fn mezclar(a: nexfluid_tokens::Rgba, b: nexfluid_tokens::Rgba, t: f32) -> nexfluid_tokens::Rgba {
     nexfluid_tokens::Rgba::new(mezcla(a.r, b.r, t), mezcla(a.g, b.g, t), mezcla(a.b, b.b, t), mezcla(a.a, b.a, t))
 }
+
+// ------------------------------------------------------------------ vista previa de acople
+
+const SHADER_ZONA: &str = r#"
+precision highp float;
+varying vec2 v_coords;
+uniform vec2 size;
+uniform float alpha;
+uniform float u_radio;
+uniform float u_exp;
+uniform float u_trazo;
+uniform vec4 u_relleno;
+uniform vec4 u_linea;
+uniform float u_opacidad;
+
+void main() {
+    vec2 h = size * 0.5;
+    vec2 p = v_coords * size - h;
+    vec2 d = abs(p) - h + vec2(u_radio);
+    vec2 dp = max(d, 0.0);
+    float dist = pow(pow(dp.x, u_exp) + pow(dp.y, u_exp), 1.0 / u_exp) + min(max(d.x, d.y), 0.0) - u_radio;
+    float cobertura = clamp(0.5 - dist, 0.0, 1.0);
+    float dentro = clamp(0.5 - (dist + u_trazo), 0.0, 1.0);
+    gl_FragColor = mix(u_linea, u_relleno, dentro) * cobertura * alpha * u_opacidad;
+}
+"#;
+
+pub fn compilar_zona(renderer: &mut GlesRenderer) -> GlesPixelProgram {
+    let nombres = [
+        UniformName::new("u_radio", UniformType::_1f),
+        UniformName::new("u_exp", UniformType::_1f),
+        UniformName::new("u_trazo", UniformType::_1f),
+        UniformName::new("u_relleno", UniformType::_4f),
+        UniformName::new("u_linea", UniformType::_4f),
+        UniformName::new("u_opacidad", UniformType::_1f),
+    ];
+    renderer
+        .compile_custom_pixel_shader(SHADER_ZONA, &nombres)
+        .expect("shader de vista previa")
+}
+
+/// Membrana de la zona de acople: color `zone` del tema con borde de acento.
+pub fn uniformes_zona(opacidad: f32) -> Vec<Uniform<'static>> {
+    let t = tema();
+    vec![
+        Uniform::new("u_radio", radio()),
+        Uniform::new("u_exp", exponente_esquina()),
+        Uniform::new("u_trazo", trazo(true)),
+        Uniform::new("u_relleno", pm(t.zone)),
+        Uniform::new("u_linea", pm_alfa(t.accent, 0.7)),
+        Uniform::new("u_opacidad", opacidad),
+    ]
+}

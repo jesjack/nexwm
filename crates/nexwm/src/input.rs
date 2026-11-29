@@ -1,10 +1,10 @@
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
+        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
         KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
     },
     input::{
-        keyboard::FilterResult,
+        keyboard::{FilterResult, Keysym},
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
     reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -19,6 +19,7 @@ use smithay::{
 };
 
 use crate::{
+    acople::Flecha,
     decoracion::Zona,
     grabs::{MoveSurfaceGrab, ResizeSurfaceGrab},
     state::NexWm,
@@ -33,14 +34,33 @@ impl NexWm {
                 let serial = SERIAL_COUNTER.next_serial();
                 let time = Event::time_msec(&event);
 
-                self.seat.get_keyboard().unwrap().input::<(), _>(
+                let pulsada = event.state() == KeyState::Pressed;
+                // Atajos de acople: Super + flechas, o Ctrl + Alt + flechas (teclados sin Super).
+                let accion = self.seat.get_keyboard().unwrap().input::<Flecha, _>(
                     self,
                     event.key_code(),
                     event.state(),
                     serial,
                     time,
-                    |_, _, _| FilterResult::Forward,
+                    |_, m, tecla| {
+                        if pulsada && (m.logo || (m.ctrl && m.alt)) {
+                            let f = match tecla.modified_sym() {
+                                Keysym::Left => Some(Flecha::Izq),
+                                Keysym::Right => Some(Flecha::Der),
+                                Keysym::Up => Some(Flecha::Arriba),
+                                Keysym::Down => Some(Flecha::Abajo),
+                                _ => None,
+                            };
+                            if let Some(f) = f {
+                                return FilterResult::Intercept(f);
+                            }
+                        }
+                        FilterResult::Forward
+                    },
                 );
+                if let Some(f) = accion {
+                    self.acople_teclado(f);
+                }
             }
             InputEvent::PointerMotion { .. } => {}
             InputEvent::PointerMotionAbsolute { event, .. } => {
@@ -185,11 +205,7 @@ impl NexWm {
             Zona::Maximizar => self.alternar_maximizar(window),
             Zona::Titulo => {
                 if let Some(initial_window_location) = self.space.element_location(window) {
-                    let grab = MoveSurfaceGrab {
-                        start_data,
-                        window: window.clone(),
-                        initial_window_location,
-                    };
+                    let grab = MoveSurfaceGrab::new(start_data, window.clone(), initial_window_location);
                     pointer.set_grab(self, grab, serial, Focus::Clear);
                 }
             }
