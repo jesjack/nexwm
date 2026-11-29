@@ -4,15 +4,22 @@
 //! cliente, título y marco; la vista previa de acople bajo la de arriba) y fondo.
 //! Los backends solo deciden cuándo y dónde se pinta; qué se pinta sale de aquí.
 
-use std::{cell::RefCell, time::Instant};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    time::Instant,
+};
 
 use smithay::{
     backend::renderer::{
         element::{utils::RescaleRenderElement, AsRenderElements, Element, Id, Kind},
-        gles::{element::PixelShaderElement, GlesPixelProgram, GlesRenderer},
+        element::texture::TextureRenderElement,
+        gles::{element::PixelShaderElement, GlesPixelProgram, GlesRenderer, GlesTexture},
+        Renderer as _,
         utils::with_renderer_surface_state,
     },
-    utils::{Logical, Point, Rectangle, Scale},
+    reexports::wayland_server::{backend::ObjectId, Resource},
+    utils::{Logical, Point, Rectangle, Scale, Transform},
 };
 
 use crate::{
@@ -31,9 +38,71 @@ pub struct Escena {
     disenos: crate::disenos::PintorDisenos,
     fondo: crate::fondo::Fondo,
     lanzador: crate::lanzador::PintorLanzador,
+    instantaneas: HashMap<ObjectId, Instantanea>,
+    cierres: Vec<Cierre>,
+}
+
+/// Lo justo para volver a dibujar una ventana después de que se cierre.
+struct Instantanea {
+    window: smithay::desktop::Window,
+    contenido: Rectangle<i32, Logical>,
+    origen: Point<i32, smithay::utils::Physical>,
+    titulo: String,
+    marco: bool,
+    maximizada: bool,
+    textura: Option<GlesTexture>,
+    visual: Visual,
+}
+
+/// Ventana cerrándose: se encoge y se desvanece (resorte flow) y desaparece.
+struct Cierre {
+    inst: Instantanea,
+    anim: Valor,
+    id: Id,
 }
 
 impl Escena {
+    /// Dibuja las ventanas que se están cerrando, encima de las demás. `true` si alguna sigue.
+    fn dibujar_cierres(&mut self, renderer: &mut GlesRenderer, ahora: Instant, salida: &mut Vec<ElementoNex>) -> bool {
+        let mut activos = false;
+        let mut capa = Vec::new();
+        for c in &mut self.cierres {
+            activos |= c.anim.avanzar(ahora);
+            let a = c.anim.unidad();
+            let i = &c.inst;
+            let mut piezas: Vec<ElementoVentana> = Vec::new();
+            if let Some(t) = &i.textura {
+                piezas.push(ElementoVentana::Textura(TextureRenderElement::from_static_texture(
+                    c.id.clone(),
+                    renderer.context_id(),
+                    i.origen.to_f64(),
+                    t.clone(),
+                    1,
+                    Transform::Normal,
+                    Some(a),
+                    None,
+                    None,
+                    None,
+                    Kind::Unspecified,
+                )));
+            }
+            if i.marco {
+                let visual = Visual { opacidad: a, ..i.visual };
+                decoracion::elementos(renderer, &self.programa_marco, &i.window, i.contenido, visual, &i.titulo, i.maximizada, &mut piezas);
+            }
+            let escala = 0.92 + 0.08 * a as f64;
+            let centro = (i.contenido.loc + i.contenido.size.downscale(2).to_point()).to_physical(1);
+            capa.extend(
+                piezas
+                    .into_iter()
+                    .map(|e| ElementoNex::Escalado(RescaleRenderElement::from_element(e, centro, escala))),
+            );
+        }
+        self.cierres.retain(|c| c.anim.unidad() > 0.004);
+        salida.splice(0..0, capa);
+        activos
+    }
+
     /// Compila los shaders con el renderizador del backend.
     pub fn new(renderer: &mut GlesRenderer) -> Self {
         let programa_marco = decoracion::compilar(renderer);
@@ -49,13 +118,37 @@ impl Escena {
             disenos: crate::disenos::PintorDisenos::new(programa_barra.clone(), programa_zona),
             fondo: crate::fondo::Fondo::new(programa_fondo),
             lanzador: crate::lanzador::PintorLanzador::new(programa_barra),
+            instantaneas: HashMap::new(),
+            cierres: Vec::new(),
         }
     }
 
     /// Elementos de la escena (coordenadas globales = de la salida en (0, 0)).
     /// Devuelve también si alguna animación sigue en marcha.
     pub fn construir(&mut self, renderer: &mut GlesRenderer, state: &NexWm, ahora: Instant) -> (Vec<ElementoNex>, bool) {
-        let (mut elementos, animando, fin_primera) = elementos_de_escena(renderer, &self.programa_marco, &self.programa_recorte, state, ahora);
+        let mut vistos = HashSet::new();
+        let (mut elementos, animando, fin_primera) = elementos_de_escena(
+            renderer,
+            &self.programa_marco,
+            &self.programa_recorte,
+            state,
+            ahora,
+            &mut self.instantaneas,
+            &mut vistos,
+        );
+        // Ventanas que estaban y ya no: si se cerraron, empieza su animación de salida.
+        let idas: Vec<ObjectId> = self.instantaneas.keys().filter(|k| !vistos.contains(*k)).cloned().collect();
+        for clave in idas {
+            let inst = self.instantaneas.remove(&clave).unwrap();
+            // Minimizada (sigue en la lista): no hay animación de cierre.
+            if state.ventanas.contains(&inst.window) {
+                continue;
+            }
+            let mut anim = Valor::new(nexfluid_tokens::MotionPreset::Flow, 1.0);
+            anim.ir_a(0.0, ahora);
+            self.cierres.push(Cierre { inst, anim, id: Id::new() });
+        }
+        let cierres_activos = self.dibujar_cierres(renderer, ahora, &mut elementos);
         // La vista previa de acople va justo debajo de la ventana arrastrada (la de arriba).
         let previa_activa = self.previa.actualizar(state, &self.programa_zona, ahora);
         if let Some(e) = self.previa.elemento() {
@@ -68,7 +161,7 @@ impl Escena {
         if let Some(s) = state.salida() {
             elementos.push(ElementoNex::Ventana(ElementoVentana::Marco(self.fondo.elemento(s))));
         }
-        (elementos, animando || previa_activa || barra_activa || lanzador_activo)
+        (elementos, animando || previa_activa || barra_activa || lanzador_activo || cierres_activos)
     }
 }
 
@@ -83,6 +176,8 @@ fn elementos_de_escena(
     programa_recorte: &smithay::backend::renderer::gles::GlesTexProgram,
     state: &NexWm,
     ahora: Instant,
+    instantaneas: &mut HashMap<ObjectId, Instantanea>,
+    vistos: &mut HashSet<ObjectId>,
 ) -> (Vec<ElementoNex>, bool, usize) {
     let foco = state.seat.get_keyboard().and_then(|k| k.current_focus());
     let mut salida = Vec::new();
@@ -132,15 +227,38 @@ fn elementos_de_escena(
                     .collect();
             }
         }
-        if decoracion::tiene_marco(window) {
-            let visual = Visual {
-                foco: anim.foco.valor(),
-                hover_cerrar: anim.hover_cerrar.valor(),
-                hover_max: anim.hover_max.valor(),
-                hover_min: anim.hover_min.valor(),
-                opacidad,
-            };
-            decoracion::elementos(renderer, programa, window, contenido, visual, &mut piezas);
+        let visual = Visual {
+            foco: anim.foco.valor(),
+            hover_cerrar: anim.hover_cerrar.valor(),
+            hover_max: anim.hover_max.valor(),
+            hover_min: anim.hover_min.valor(),
+            opacidad,
+        };
+        let marco = decoracion::tiene_marco(window);
+        let maximizada = decoracion::esta_maximizada(window);
+        let titulo = decoracion::titulo(window);
+        if marco {
+            decoracion::elementos(renderer, programa, window, contenido, visual, &titulo, maximizada, &mut piezas);
+        }
+        // Instantánea barata (referencias, sin copias) por si la ventana se cierra antes del próximo fotograma.
+        if let Some(t) = window.toplevel() {
+            let contexto = renderer.context_id();
+            let textura = with_renderer_surface_state(t.wl_surface(), |s| s.texture::<GlesTexture>(contexto).cloned()).flatten();
+            let clave = t.wl_surface().id();
+            vistos.insert(clave.clone());
+            instantaneas.insert(
+                clave,
+                Instantanea {
+                    window: window.clone(),
+                    contenido,
+                    origen,
+                    titulo,
+                    marco,
+                    maximizada,
+                    textura,
+                    visual,
+                },
+            );
         }
 
         // Aparición: de 92 % a 100 % desde el centro de la ventana.

@@ -38,8 +38,9 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [x] Animaciones con resortes NexFluid: abrir (`content`/calm: escala 92→100 % y opacidad),
       foco (`indicator`/magnetic: borde, barra, sombra), hover de botones (`control`/elastic).
       `NEXWM_SIN_MOVIMIENTO=1` las vuelve inmediatas. Solo hay fotogramas mientras un resorte se mueve.
-- [ ] Animar cerrar (necesita conservar la última imagen del cliente), maximizar/restaurar y acoples
-      (`surface`/viscous).
+- [x] Animar cerrar: se conserva la textura del cliente (referencia, sin copia) y la ventana se encoge
+      y desvanece con el resorte flow.
+- [x] Acoples y maximizar se deslizan con `surface`/viscous (falta animar el cambio de tamaño).
 - [x] **Acoplar ventanas** con animación de resorte `surface` (viscous):
   - [x] Maximizar, mitades, cuartos, tercios y 2/3, con el `gap` de la dirección entre ventanas.
   - [x] Arrastrar a un borde o esquina con vista previa «membrana» animada; al arrastrar una

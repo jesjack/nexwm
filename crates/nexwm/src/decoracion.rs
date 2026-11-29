@@ -38,6 +38,7 @@ smithay::backend::renderer::element::render_elements! {
     pub ElementoVentana<=GlesRenderer>;
     Superficie=WaylandSurfaceRenderElement<GlesRenderer>,
     Recortada=crate::recorte::SuperficieRecortada,
+    Textura=smithay::backend::renderer::element::texture::TextureRenderElement<smithay::backend::renderer::gles::GlesTexture>,
     Marco=PixelShaderElement,
     Texto=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
@@ -285,7 +286,7 @@ pub fn compilar(renderer: &mut GlesRenderer) -> GlesPixelProgram {
 
 // ------------------------------------------------------------------ texto
 
-fn titulo(window: &Window) -> String {
+pub fn titulo(window: &Window) -> String {
     window
         .toplevel()
         .and_then(|t| {
@@ -317,17 +318,21 @@ struct Decoracion {
 }
 
 /// Añade a `salida` el título y las piezas del marco de `window` (en ese orden de apilado).
+#[allow(clippy::too_many_arguments)]
 pub fn elementos(
     renderer: &mut GlesRenderer,
     programa: &GlesPixelProgram,
     window: &Window,
     contenido: Rectangle<i32, Logical>,
     visual: Visual,
+    texto: &str,
+    maximizada: bool,
     salida: &mut Vec<ElementoVentana>,
 ) {
+    // El título y el estado los calcula quien llama: así esto también sirve para
+    // dibujar una ventana que ya se cerró (animación de cierre).
     window.user_data().insert_if_missing(|| RefCell::new(Decoracion::default()));
     let mut deco = window.user_data().get::<RefCell<Decoracion>>().unwrap().borrow_mut();
-    let maximizada = esta_maximizada(window);
     let estado = Estado {
         contenido,
         visual,
@@ -341,7 +346,7 @@ pub fn elementos(
 
     // ---- título (solo se rasteriza si cambió el texto, el foco o el espacio)
     let ancho_max = m.size.w - 2 * BORDE - 2 * PAD_X - 3 * (BOTON + BOTON_GAP);
-    let texto = titulo(window);
+    let texto = texto.to_owned();
     let vigente = matches!(&deco.texto, Some((s, f, a, _)) if *s == texto && *f == enfocada && *a == ancho_max);
     if !vigente {
         let color = if enfocada { t.fg } else { t.fg_muted };
