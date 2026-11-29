@@ -98,6 +98,7 @@ pub fn init_winit(
     let programa_marco = decoracion::compilar(backend.renderer());
     let programa_zona = decoracion::compilar_zona(backend.renderer());
     let programa_barra = crate::barra::compilar(backend.renderer());
+    let programa_fondo = crate::fondo::compilar(backend.renderer());
     let pintor = Rc::new(RefCell::new(Pintor {
         backend,
         damage_tracker: OutputDamageTracker::from_output(&output),
@@ -106,6 +107,7 @@ pub fn init_winit(
         programa_zona,
         previa: Previa::default(),
         barra: crate::barra::PintorBarra::new(programa_barra.clone()),
+        fondo: crate::fondo::Fondo::new(programa_fondo),
         lanzador: crate::lanzador::PintorLanzador::new(programa_barra),
         animando: false,
         last_frame: Instant::now() - FRAME,
@@ -166,6 +168,7 @@ struct Pintor {
     programa_zona: GlesPixelProgram,
     previa: Previa,
     barra: crate::barra::PintorBarra,
+    fondo: crate::fondo::Fondo,
     lanzador: crate::lanzador::PintorLanzador,
     /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
     animando: bool,
@@ -192,6 +195,10 @@ impl Pintor {
             }
             let barra_activa = self.barra.elementos(renderer, state, t0, &mut elementos);
             let lanzador_activo = self.lanzador.elementos(renderer, state, t0, &mut elementos);
+            // El fondo, debajo de todo (opaco: el color de borrado ya no se ve).
+            if let Some(s) = state.salida() {
+                elementos.push(ElementoNex::Ventana(ElementoVentana::Marco(self.fondo.elemento(s))));
+            }
             self.animando = animando || previa_activa || barra_activa || lanzador_activo;
             self.damage_tracker
                 .render_output(

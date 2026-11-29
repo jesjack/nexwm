@@ -7,6 +7,7 @@ mod barra;
 mod animacion;
 mod decoracion;
 mod estilo;
+mod fondo;
 mod grabs;
 mod input;
 mod lanzador;
