@@ -115,7 +115,17 @@ impl NexWm {
 
         // Notify clients that we have a keyboard, for the sake of the example we assume that keyboard is always present.
         // You may want to track keyboard hot-plug in real compositor.
-        seat.add_keyboard(Default::default(), 200, 25).unwrap();
+        // Distribución de config.toml; si XKB no la conoce, se cae a la predeterminada.
+        let cfg = crate::config::config();
+        let xkb = smithay::input::keyboard::XkbConfig {
+            layout: &cfg.teclado,
+            variant: &cfg.variante,
+            ..Default::default()
+        };
+        if seat.add_keyboard(xkb, 200, 25).is_err() {
+            tracing::warn!(teclado = cfg.teclado, "distribución de teclado no válida; uso la predeterminada");
+            seat.add_keyboard(Default::default(), 200, 25)?;
+        }
 
         // Notify clients that we have a pointer (mouse)
         // Here we assume that there is always pointer plugged in

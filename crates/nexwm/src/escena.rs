@@ -40,6 +40,8 @@ pub struct Escena {
     lanzador: crate::lanzador::PintorLanzador,
     instantaneas: HashMap<ObjectId, Instantanea>,
     cierres: Vec<Cierre>,
+    /// Fotogramas seguidos con alguna animación en marcha (para el detector).
+    fotogramas_animando: u32,
 }
 
 /// Lo justo para volver a dibujar una ventana después de que se cierre.
@@ -120,6 +122,7 @@ impl Escena {
             lanzador: crate::lanzador::PintorLanzador::new(programa_barra),
             instantaneas: HashMap::new(),
             cierres: Vec::new(),
+            fotogramas_animando: 0,
         }
     }
 
@@ -160,6 +163,21 @@ impl Escena {
         // El fondo, debajo de todo (opaco: el color de borrado ya no se ve).
         if let Some(s) = state.salida() {
             elementos.push(ElementoNex::Ventana(ElementoVentana::Marco(self.fondo.elemento(s))));
+        }
+        let alguno = animando || previa_activa || barra_activa || lanzador_activo || cierres_activos;
+        if alguno {
+            tracing::trace!(animando, previa_activa, barra_activa, lanzador_activo, cierres_activos, cierres = self.cierres.len(), "sigue animando");
+            // Detector: una animación no debería durar más de unos segundos. Si pasa, avisar
+            // (una vez) con qué la mantiene viva: es un gasto continuo de CPU en reposo.
+            self.fotogramas_animando += 1;
+            if self.fotogramas_animando == 600 {
+                tracing::warn!(
+                    animando, previa_activa, barra_activa, lanzador_activo, cierres_activos,
+                    "una animación lleva más de 10 s sin asentarse (gasto de CPU en reposo); por favor, informa con este log"
+                );
+            }
+        } else {
+            self.fotogramas_animando = 0;
         }
         (elementos, animando || previa_activa || barra_activa || lanzador_activo || cierres_activos)
     }

@@ -11,6 +11,10 @@ direccion = "native"
 # Movimiento: "completo" o "reducido" (todo inmediato, sin animaciones).
 movimiento = "completo"
 
+# Distribución de teclado (XKB): latam, es, us, …  y variante opcional (p. ej. "deadtilde").
+teclado = "latam"
+variante = ""
+
 # Terminal para las apps con Terminal=true.
 terminal = "foot"
 

@@ -21,6 +21,10 @@ direccion = "native"
 # Movimiento: "completo" o "reducido" (todo inmediato, sin animaciones).
 movimiento = "completo"
 
+# Distribución de teclado (XKB): latam, es, us, …  y variante opcional (p. ej. "deadtilde").
+teclado = "latam"
+variante = ""
+
 # Terminal para las apps con Terminal=true.
 terminal = "foot"
 
@@ -34,6 +38,8 @@ struct Archivo {
     tema: String,
     direccion: String,
     movimiento: String,
+    teclado: String,
+    variante: String,
     terminal: String,
     inicio: Vec<String>,
 }
@@ -44,6 +50,8 @@ impl Default for Archivo {
             tema: "editorial-dark".into(),
             direccion: "native".into(),
             movimiento: "completo".into(),
+            teclado: "latam".into(),
+            variante: String::new(),
             terminal: "foot".into(),
             inicio: vec!["foot".into()],
         }
@@ -55,6 +63,8 @@ pub struct Config {
     pub tema: ThemeId,
     pub direccion: DirectionId,
     pub movimiento_reducido: bool,
+    pub teclado: String,
+    pub variante: String,
     pub terminal: String,
     pub inicio: Vec<String>,
 }
@@ -110,6 +120,8 @@ fn leer() -> Config {
         tema,
         direccion,
         movimiento_reducido,
+        teclado: archivo.teclado,
+        variante: archivo.variante,
         terminal: archivo.terminal,
         inicio: archivo.inicio,
     }
