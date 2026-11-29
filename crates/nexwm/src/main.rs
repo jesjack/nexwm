@@ -8,6 +8,7 @@ mod animacion;
 mod config;
 mod decoracion;
 mod disenos;
+mod escena;
 mod estilo;
 mod fondo;
 mod grabs;
