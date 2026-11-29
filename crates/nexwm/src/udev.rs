@@ -50,7 +50,6 @@ use smithay::{
 use crate::{
     decoracion::{ElementoNex, ElementoVentana},
     escena::Escena,
-    CalloopData,
 };
 
 type Asignador = GbmAllocator<DrmDeviceFd>;
@@ -77,13 +76,13 @@ struct Tty {
 }
 
 impl Tty {
-    fn render(&mut self, data: &mut CalloopData) {
+    fn render(&mut self, data: &mut crate::NexWm) {
         if self.esperando_vblank {
             self.pendiente = true;
             return;
         }
         let Some((output, drm_output)) = self.salida.as_mut() else { return };
-        let state = &mut data.state;
+        let state = &mut *data;
         let ahora = Instant::now();
         let (mut elementos, animando) = self.escena.construir(&mut self.renderer, state, ahora);
         self.animando = animando;
@@ -140,10 +139,10 @@ impl Tty {
         });
         state.space.refresh();
         state.popups.cleanup();
-        let _ = data.display_handle.flush_clients();
+        let _ = state.display_handle.flush_clients();
     }
 
-    fn vblank(&mut self, data: &mut CalloopData) {
+    fn vblank(&mut self, data: &mut crate::NexWm) {
         if let Some((_, drm_output)) = self.salida.as_mut() {
             if let Err(e) = drm_output.frame_submitted() {
                 tracing::warn!(?e, "frame_submitted");
@@ -231,7 +230,7 @@ fn buscar_salida(drm: &DrmDevice) -> Option<(connector::Info, crtc::Handle)> {
     None
 }
 
-pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut CalloopData) -> Result<(), Box<dyn std::error::Error>> {
+pub fn init_udev(event_loop: &mut EventLoop<'static, crate::NexWm>, data: &mut crate::NexWm) -> Result<(), Box<dyn std::error::Error>> {
     let (mut sesion, notificador) = LibSeatSession::new().map_err(|e| format!("no se pudo abrir la sesión (¿seatd o logind?): {e}"))?;
     let asiento = sesion.seat();
 
@@ -254,12 +253,12 @@ pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut Ca
     // SAFETY: el contexto es nuevo y solo lo usa este renderizador.
     let mut renderer = unsafe { GlesRenderer::new(contexto) }.map_err(|e| format!("GLES: {e}"))?;
 
-    let state = &mut data.state;
+    let state = &mut *data;
     state.shm_state.update_formats(renderer.shm_formats());
     // linux-dmabuf: las apps con GPU (GTK4, Firefox, juegos) comparten búferes sin copias.
     let formatos_dma = renderer.dmabuf_formats();
     let mut dmabuf_state = DmabufState::new();
-    let _global = dmabuf_state.create_global::<crate::NexWm>(&data.display_handle, formatos_dma.clone());
+    let _global = dmabuf_state.create_global::<crate::NexWm>(&state.display_handle.clone(), formatos_dma.clone());
     state.dmabuf_state = Some(dmabuf_state);
 
     let render_node = nodo.node_with_type(NodeType::Render).and_then(Result::ok);
@@ -287,7 +286,7 @@ pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut Ca
             model: nombre,
         },
     );
-    let _global_salida = output.create_global::<crate::NexWm>(&data.display_handle);
+    let _global_salida = output.create_global::<crate::NexWm>(&state.display_handle.clone());
     output.change_current_state(Some(modo), Some(Transform::Normal), None, Some((0, 0).into()));
     output.set_preferred(modo);
     state.space.map_output(&output, (0, 0));
@@ -362,9 +361,9 @@ pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut Ca
                 if let InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. } = evento {
                     return;
                 }
-                data.state.process_input_event(evento);
+                data.process_input_event(evento);
                 // Atajos que necesitan la sesión: cambiar de terminal virtual.
-                if let Some(vt) = data.state.vt_pendiente.take() {
+                if let Some(vt) = data.vt_pendiente.take() {
                     if let Err(e) = tty.borrow_mut().sesion.change_vt(vt) {
                         tracing::warn!(?e, vt, "no se pudo cambiar de VT");
                     }
@@ -392,7 +391,7 @@ pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut Ca
                 }
                 t.esperando_vblank = false;
                 drop(t);
-                data.state.schedule_redraw();
+                data.schedule_redraw();
             }
         })?;
     }
@@ -405,6 +404,6 @@ pub fn init_udev(event_loop: &mut EventLoop<'static, CalloopData>, data: &mut Ca
         }
     })?;
 
-    data.state.schedule_redraw();
+    data.schedule_redraw();
     Ok(())
 }

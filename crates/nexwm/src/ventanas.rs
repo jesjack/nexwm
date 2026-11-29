@@ -1,10 +1,10 @@
 //! Gestión de ventanas: orden de apertura, minimizar/activar, foco y área útil.
 
+use crate::ventana::VentanaExt;
 use std::{cell::RefCell, time::Instant};
 
 use smithay::{
     desktop::Window,
-    wayland::shell::xdg::ToplevelSurface,
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
 };
 
@@ -36,7 +36,7 @@ impl NexWm {
     }
 
     pub fn enfocar(&mut self, window: Option<&Window>) {
-        let surface = window.and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone());
+        let surface = window.and_then(|w| w.superficie());
         if let Some(w) = window {
             self.space.raise_element(w, true);
         }
@@ -44,9 +44,7 @@ impl NexWm {
             teclado.set_focus(self, surface, SERIAL_COUNTER.next_serial());
         }
         self.space.elements().for_each(|w| {
-            if let Some(t) = w.toplevel() {
-                t.send_pending_configure();
-            }
+            w.enviar_pendiente();
         });
         self.schedule_redraw();
     }
@@ -104,8 +102,9 @@ impl NexWm {
     }
 
     /// Una ventana se cerró: sacarla del espacio y de las listas, y pasar el foco.
-    pub fn ventana_cerrada(&mut self, toplevel: &ToplevelSurface) {
-        let es = |w: &Window| w.toplevel() == Some(toplevel);
+    pub fn ventana_cerrada(&mut self, cerrada: &Window) {
+        let cerrada = cerrada.clone();
+        let es = |w: &Window| *w == cerrada;
         let tenia_foco = self.enfocada().as_ref().is_some_and(es);
         if let Some(w) = self.ventanas.iter().find(|w| es(w)).cloned() {
             self.space.unmap_elem(&w);

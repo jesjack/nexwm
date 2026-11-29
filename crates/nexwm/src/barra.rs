@@ -7,6 +7,7 @@
 //! apertura) con un indicador líquido que viaja hasta la activa, y el reloj.
 //! Solo se repinta cuando algo de ella cambia; el reloj despierta una vez por minuto.
 
+use crate::ventana::VentanaExt;
 use std::time::Instant;
 
 use nexfluid_tokens::{motion_family, DENSITY_COMFORTABLE};
@@ -69,20 +70,12 @@ pub struct Disposicion {
 }
 
 fn titulo(window: &Window) -> String {
-    use smithay::wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData};
-    window
-        .toplevel()
-        .and_then(|t| {
-            with_states(t.wl_surface(), |s| {
-                s.data_map
-                    .get::<XdgToplevelSurfaceData>()
-                    .and_then(|d| {
-                        let d = d.lock().unwrap();
-                        d.title.clone().or_else(|| d.app_id.clone())
-                    })
-            })
-        })
-        .unwrap_or_else(|| "Ventana".into())
+    let t = window.titulo();
+    if t.is_empty() {
+        "Ventana".into()
+    } else {
+        t
+    }
 }
 
 /// Calcula dónde va cada cosa. La usan el pintado y la detección de clics.

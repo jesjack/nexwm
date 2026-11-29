@@ -53,6 +53,10 @@ impl PointerGrab<NexWm> for MoveSurfaceGrab {
         let new_location = self.initial_window_location.to_f64() + delta;
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        // X11 necesita saber dónde está (para colocar bien sus menús).
+        if let Some(x) = self.window.x11_surface() {
+            let _ = x.configure(Some(smithay::utils::Rectangle::new(new_location.to_i32_round(), x.geometry().size)));
+        }
 
         // Vista previa de acople si el puntero toca un borde de la salida.
         data.arrastrando = Some(self.window.clone());

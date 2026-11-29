@@ -1,3 +1,4 @@
+use crate::ventana::VentanaExt;
 use crate::{grabs::resize_grab, state::ClientState, NexWm};
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
@@ -23,7 +24,14 @@ impl CompositorHandler for NexWm {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        &client.get_data::<ClientState>().unwrap().compositor_state
+        // Xwayland es un cliente con sus propios datos; el resto, los nuestros.
+        if let Some(x) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
+            return &x.compositor_state;
+        }
+        &client
+            .get_data::<ClientState>()
+            .expect("cliente sin datos de NexWM")
+            .compositor_state
     }
 
     fn commit(&mut self, surface: &WlSurface) {
@@ -36,12 +44,19 @@ impl CompositorHandler for NexWm {
             if let Some(window) = self
                 .space
                 .elements()
-                .find(|w| w.toplevel().unwrap().wl_surface() == &root)
+                .find(|w| w.es_superficie(&root))
             {
                 window.on_commit();
             }
         };
 
+        // Ventana X11 recién mapeada: el foco, en cuanto tiene superficie Wayland.
+        if let Some(w) = self.foco_pendiente.clone() {
+            if w.es_superficie(surface) {
+                self.foco_pendiente = None;
+                self.enfocar(Some(&w));
+            }
+        }
         xdg_shell::handle_commit(&mut self.popups, &self.space, surface);
         resize_grab::handle_commit(&mut self.space, surface);
         self.schedule_redraw();

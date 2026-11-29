@@ -66,7 +66,7 @@ impl NexWm {
     pub fn programar_menu_disenos(&mut self, window: &Window) {
         let w = window.clone();
         let _ = self.handle.insert_source(Timer::from_duration(RETARDO), move |_, _, data| {
-            let st = &mut data.state;
+            let st = data;
             let sigue = st.hover.as_ref().is_some_and(|(hw, z)| hw == &w && *z == Zona::Maximizar);
             if sigue && st.menu_disenos.is_none() {
                 st.abrir_menu_disenos(&w);

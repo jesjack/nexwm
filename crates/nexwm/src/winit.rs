@@ -27,17 +27,17 @@ use smithay::{
     utils::Transform,
 };
 
-use crate::{escena::Escena, CalloopData, NexWm};
+use crate::{escena::Escena, NexWm};
 
 /// Tope de fotogramas: aunque un cliente haga commit más rápido, no pasamos de ~60 Hz.
 const FRAME: Duration = Duration::from_micros(16_667);
 
 pub fn init_winit(
-    event_loop: &mut EventLoop<CalloopData>,
-    data: &mut CalloopData,
+    event_loop: &mut EventLoop<'static, NexWm>,
+    data: &mut NexWm,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let display_handle = &mut data.display_handle;
-    let state = &mut data.state;
+    let display_handle = &mut data.display_handle.clone();
+    let state = data;
 
     let (backend, winit) = winit::init_from_attributes::<GlesRenderer>(
         WinitWindow::default_attributes()
@@ -130,13 +130,13 @@ pub fn init_winit(
                 None,
                 None,
             );
-            data.state.schedule_redraw();
+            data.schedule_redraw();
         }
-        WinitEvent::Input(event) => data.state.process_input_event(event),
+        WinitEvent::Input(event) => data.process_input_event(event),
         // winit emite Redraw cuando X11 expone la ventana (p. ej. Termux:X11 vuelve del
         // segundo plano): el servidor perdió los píxeles, hay que repintar todo.
         WinitEvent::Redraw => pintor.borrow_mut().render(data, true),
-        WinitEvent::CloseRequested => data.state.loop_signal.stop(),
+        WinitEvent::CloseRequested => data.loop_signal.stop(),
         _ => (),
     })?;
 
@@ -157,9 +157,9 @@ struct Pintor {
 
 impl Pintor {
     /// `completo`: ignorar lo que creemos que conserva el buffer y repintar toda la salida.
-    fn render(&mut self, data: &mut CalloopData, completo: bool) {
+    fn render(&mut self, data: &mut NexWm, completo: bool) {
         self.last_frame = Instant::now();
-        let state = &mut data.state;
+        let state = data;
         // Con la edad del buffer el tracker sabe qué conserva y repinta solo lo nuevo.
         let age = if completo { 0 } else { self.backend.buffer_age().unwrap_or(0) };
 
@@ -210,6 +210,6 @@ impl Pintor {
         if self.animando {
             state.schedule_redraw();
         }
-        let _ = data.display_handle.flush_clients();
+        let _ = state.display_handle.flush_clients();
     }
 }

@@ -18,5 +18,8 @@ variante = ""
 # Terminal para las apps con Terminal=true.
 terminal = "foot"
 
+# Xwayland para apps que solo hablan X11 (desactívalo para ahorrar memoria si no las usas).
+xwayland = true
+
 # Programas que se abren al iniciar.
 inicio = ["foot"]

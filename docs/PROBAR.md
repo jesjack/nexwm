@@ -33,11 +33,11 @@ lo más útil es el registro: ejecuta con `RUST_LOG=nexwm=debug,info nexwm 2> ne
 5. Todo lo de la sección A.
 6. Cambiar a otra VT y volver: la pantalla se repinta bien.
 7. Apps con GPU: Firefox (`MOZ_ENABLE_WAYLAND=1 firefox`), apps GTK4, un vídeo.
-8. Consumo en reposo con `top` desde otra VT o por SSH.
+8. Apps X11 por Xwayland (p. ej. `xterm`, `xeyes`, Steam): abren con marco, sus menús salen en su sitio.
+9. Consumo en reposo con `top` desde otra VT o por SSH.
 
 ## Pendientes conocidos
 
 - Un solo monitor (el primero conectado); sin hotplug ni escalado HiDPI.
-- Sin Xwayland: las apps solo X11 no abren.
 - Las apps GTK con barra propia (CSD) no llevan el marco NexFluid.
 - Animación de cambio de tamaño al acoplar/maximizar.

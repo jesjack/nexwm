@@ -1,3 +1,4 @@
+use crate::ventana::VentanaExt;
 use smithay::{
     delegate_xdg_decoration, delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, PopupManager, Space, Window},
@@ -55,7 +56,9 @@ impl XdgShellHandler for NexWm {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
-        self.ventana_cerrada(&surface);
+        if let Some(w) = self.ventanas.iter().find(|w| w.toplevel() == Some(&surface)).cloned() {
+            self.ventana_cerrada(&w);
+        }
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
@@ -87,13 +90,13 @@ impl XdgShellHandler for NexWm {
         if let Some(start_data) = check_grab(&seat, wl_surface, serial) {
             let pointer = seat.get_pointer().unwrap();
 
-            let window = self
-                .space
-                .elements()
-                .find(|w| w.toplevel().unwrap().wl_surface() == wl_surface)
-                .unwrap()
-                .clone();
-            let initial_window_location = self.space.element_location(&window).unwrap();
+            // Si no está en el escritorio (p. ej. minimizada), no hay nada que mover.
+            let Some(window) = self.space.elements().find(|w| w.es_superficie(wl_surface)).cloned() else {
+                return;
+            };
+            let Some(initial_window_location) = self.space.element_location(&window) else {
+                return;
+            };
 
             let grab = MoveSurfaceGrab::new(start_data, window, initial_window_location);
 
@@ -115,13 +118,13 @@ impl XdgShellHandler for NexWm {
         if let Some(start_data) = check_grab(&seat, wl_surface, serial) {
             let pointer = seat.get_pointer().unwrap();
 
-            let window = self
-                .space
-                .elements()
-                .find(|w| w.toplevel().unwrap().wl_surface() == wl_surface)
-                .unwrap()
-                .clone();
-            let initial_window_location = self.space.element_location(&window).unwrap();
+            // Si no está en el escritorio (p. ej. minimizada), no hay nada que mover.
+            let Some(window) = self.space.elements().find(|w| w.es_superficie(wl_surface)).cloned() else {
+                return;
+            };
+            let Some(initial_window_location) = self.space.element_location(&window) else {
+                return;
+            };
             let initial_window_size = window.geometry().size;
 
             surface.with_pending_state(|state| {
@@ -169,7 +172,7 @@ impl NexWm {
     pub fn ventana_de(&self, surface: &WlSurface) -> Option<Window> {
         self.space
             .elements()
-            .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
+            .find(|w| w.es_superficie(surface))
             .cloned()
     }
 }
@@ -222,23 +225,20 @@ fn check_grab(
 /// Should be called on `WlSurface::commit`
 pub fn handle_commit(popups: &mut PopupManager, space: &Space<Window>, surface: &WlSurface) {
     // Handle toplevel commits.
-    if let Some(window) = space
+    // Solo ventanas xdg: las X11 no tienen configure inicial de xdg.
+    if let Some(t) = space
         .elements()
-        .find(|w| w.toplevel().unwrap().wl_surface() == surface)
-        .cloned()
+        .find(|w| w.es_superficie(surface))
+        .and_then(|w| w.toplevel().cloned())
     {
         let initial_configure_sent = with_states(surface, |states| {
             states
                 .data_map
                 .get::<XdgToplevelSurfaceData>()
-                .unwrap()
-                .lock()
-                .unwrap()
-                .initial_configure_sent
+                .is_some_and(|d| d.lock().unwrap().initial_configure_sent)
         });
-
         if !initial_configure_sent {
-            window.toplevel().unwrap().send_configure();
+            t.send_configure();
         }
     }
 
@@ -266,7 +266,7 @@ impl NexWm {
         let Some(window) = self
             .space
             .elements()
-            .find(|w| w.toplevel().unwrap().wl_surface() == &root)
+            .find(|w| w.es_superficie(&root))
         else {
             return;
         };

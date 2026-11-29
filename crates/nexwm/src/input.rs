@@ -1,3 +1,4 @@
+use crate::ventana::VentanaExt;
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
@@ -14,7 +15,6 @@ use smithay::{
 use smithay::{
     desktop::Window,
     input::pointer::{Focus, GrabStartData as PointerGrabStartData},
-    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     utils::{Logical, Point, Serial},
 };
 
@@ -146,9 +146,9 @@ impl NexWm {
                     self.accion_barra(z, &d);
                 } else if let Some((window, zona)) = deco {
                     self.space.raise_element(&window, true);
-                    keyboard.set_focus(self, Some(window.toplevel().unwrap().wl_surface().clone()), serial);
+                    keyboard.set_focus(self, window.superficie(), serial);
                     self.space.elements().for_each(|w| {
-                        w.toplevel().unwrap().send_pending_configure();
+                        w.enviar_pendiente();
                     });
                     self.accion_decoracion(&window, zona, button, serial);
                 } else if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
@@ -160,16 +160,16 @@ impl NexWm {
                         self.space.raise_element(&window, true);
                         keyboard.set_focus(
                             self,
-                            Some(window.toplevel().unwrap().wl_surface().clone()),
+                            window.superficie(),
                             serial,
                         );
                         self.space.elements().for_each(|window| {
-                            window.toplevel().unwrap().send_pending_configure();
+                            window.enviar_pendiente();
                         });
                     } else {
                         self.space.elements().for_each(|window| {
                             window.set_activated(false);
-                            window.toplevel().unwrap().send_pending_configure();
+                            window.enviar_pendiente();
                         });
                         keyboard.set_focus(self, Option::<WlSurface>::None, serial);
                     }
@@ -320,7 +320,7 @@ impl NexWm {
             location: pointer.current_location(),
         };
         match zona {
-            Zona::Cerrar => window.toplevel().unwrap().send_close(),
+            Zona::Cerrar => window.cerrar(),
             Zona::Maximizar => self.alternar_maximizar(window),
             Zona::Minimizar => self.minimizar(window),
             Zona::Titulo => {
@@ -342,9 +342,8 @@ impl NexWm {
             }
             Zona::Borde(edges) => {
                 if let Some(rect) = self.contenido(window) {
-                    let toplevel = window.toplevel().unwrap();
-                    toplevel.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
-                    toplevel.send_pending_configure();
+                    window.redimensionando(true);
+                    window.enviar_pendiente();
                     let grab = ResizeSurfaceGrab::start(start_data, window.clone(), edges, rect);
                     pointer.set_grab(self, grab, serial, Focus::Clear);
                 }

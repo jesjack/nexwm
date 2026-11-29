@@ -5,11 +5,11 @@
 //! Las ventanas acopladas dejan entre sí el `gap` de la dirección NexFluid;
 //! maximizar ocupa toda la salida.
 
+use crate::ventana::VentanaExt;
 use std::{cell::RefCell, time::Instant};
 
 use smithay::{
     desktop::Window,
-    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     utils::{Logical, Point, Rectangle},
 };
 
@@ -214,7 +214,7 @@ fn deslizar(window: &Window, antes: Point<i32, Logical>, despues: Point<i32, Log
 impl NexWm {
     /// Lleva `window` a la zona `zona` (o la restaura con `None`).
     pub fn acoplar(&mut self, window: &Window, zona: Option<ZonaAcople>) {
-        let (Some(toplevel), Some(salida), Some(actual)) = (window.toplevel(), self.area_util(), self.contenido(window)) else {
+        let (Some(salida), Some(actual)) = (self.area_util(), self.contenido(window)) else {
             return;
         };
         let mut a = acople(window);
@@ -240,38 +240,9 @@ impl NexWm {
         a.zona = zona;
         guardar(window, a);
 
-        toplevel.with_pending_state(|s| {
-            for t in [
-                xdg_toplevel::State::Maximized,
-                xdg_toplevel::State::TiledLeft,
-                xdg_toplevel::State::TiledRight,
-                xdg_toplevel::State::TiledTop,
-                xdg_toplevel::State::TiledBottom,
-            ] {
-                s.states.unset(t);
-            }
-            match zona {
-                Some(ZonaAcople::Max) => {
-                    s.states.set(xdg_toplevel::State::Maximized);
-                }
-                // Acoplada: cada lado toca el borde de la salida o a una vecina.
-                Some(_) => {
-                    for t in [
-                        xdg_toplevel::State::TiledLeft,
-                        xdg_toplevel::State::TiledRight,
-                        xdg_toplevel::State::TiledTop,
-                        xdg_toplevel::State::TiledBottom,
-                    ] {
-                        s.states.set(t);
-                    }
-                }
-                None => {}
-            }
-            s.size = Some(destino.size);
-        });
+        window.configurar(destino, zona == Some(ZonaAcople::Max), zona.is_some());
         deslizar(window, actual.loc, destino.loc);
         self.space.map_element(window.clone(), destino.loc, true);
-        toplevel.send_pending_configure();
         self.schedule_redraw();
     }
 

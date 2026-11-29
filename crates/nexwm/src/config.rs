@@ -28,6 +28,9 @@ variante = ""
 # Terminal para las apps con Terminal=true.
 terminal = "foot"
 
+# Xwayland para apps que solo hablan X11 (desactívalo para ahorrar memoria si no las usas).
+xwayland = true
+
 # Programas que se abren al iniciar.
 inicio = ["foot"]
 "#;
@@ -41,6 +44,7 @@ struct Archivo {
     teclado: String,
     variante: String,
     terminal: String,
+    xwayland: bool,
     inicio: Vec<String>,
 }
 
@@ -53,6 +57,7 @@ impl Default for Archivo {
             teclado: "latam".into(),
             variante: String::new(),
             terminal: "foot".into(),
+            xwayland: true,
             inicio: vec!["foot".into()],
         }
     }
@@ -66,6 +71,7 @@ pub struct Config {
     pub teclado: String,
     pub variante: String,
     pub terminal: String,
+    pub xwayland: bool,
     pub inicio: Vec<String>,
 }
 
@@ -123,6 +129,7 @@ fn leer() -> Config {
         teclado: archivo.teclado,
         variante: archivo.variante,
         terminal: archivo.terminal,
+        xwayland: archivo.xwayland,
         inicio: archivo.inicio,
     }
 }

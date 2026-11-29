@@ -55,11 +55,13 @@ Dependencias (Debian/Ubuntu):
 ```sh
 sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev \
   libegl1-mesa-dev libgles2-mesa-dev libudev-dev libinput-dev libgbm-dev \
-  libseat-dev libdrm-dev foot
+  libseat-dev libdrm-dev foot xwayland
 ```
 
-Fedora: `wayland-devel libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel systemd-devel libinput-devel libseat-devel libdrm-devel foot`.
-Arch: `wayland libxkbcommon mesa libinput seatd libdrm foot`.
+Fedora: `wayland-devel libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel systemd-devel libinput-devel libseat-devel libdrm-devel foot xorg-x11-server-Xwayland`.
+Arch: `wayland libxkbcommon mesa libinput seatd libdrm foot xorg-xwayland`.
+
+Xwayland (opcional, para apps solo X11) necesita también `xkbcomp` (paquete `x11-xkb-utils` en Debian).
 
 ### Dentro de tu escritorio actual (anidado)
 

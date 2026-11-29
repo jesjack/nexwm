@@ -144,16 +144,26 @@ pub fn cargar_apps() -> Vec<App> {
 }
 
 /// Lanza un comando como cliente de NexWM, desligado del compositor.
+///
+/// Doble fork: `sh` deja el programa en segundo plano y termina enseguida (se
+/// recoge aquí mismo); el programa queda adoptado por init y nunca es un zombi.
+/// No se ignora SIGCHLD: esa disposición se hereda y rompe `waitpid` en los
+/// hijos (Xwayland no podría compilar el teclado con xkbcomp, por ejemplo).
 pub fn lanzar(comando: &str) {
     let mut cmd = std::process::Command::new("sh");
-    cmd.arg("-c").arg(comando);
-    // Las apps deben abrirse dentro de NexWM (Wayland), no en el servidor X anfitrión.
-    cmd.env_remove("DISPLAY")
-        .env("GDK_BACKEND", "wayland")
+    cmd.arg("-c").arg(format!("{comando} &"));
+    // Las apps deben abrirse dentro de NexWM: Wayland nativo, y X11 a través de nuestro
+    // Xwayland (nunca en el servidor X anfitrión del modo anidado).
+    match crate::xwayland::DISPLAY_X.get() {
+        Some(n) => cmd.env("DISPLAY", format!(":{n}")),
+        None => cmd.env_remove("DISPLAY"),
+    };
+    cmd.env("GDK_BACKEND", "wayland")
         .env("QT_QPA_PLATFORM", "wayland")
         .env("SDL_VIDEODRIVER", "wayland")
         .env("MOZ_ENABLE_WAYLAND", "1");
-    if let Err(e) = cmd.spawn() {
+    cmd.stdin(std::process::Stdio::null());
+    if let Err(e) = cmd.status() {
         tracing::warn!(%e, comando, "no se pudo lanzar");
     }
 }

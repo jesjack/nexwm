@@ -19,19 +19,16 @@ mod state;
 mod texto;
 #[cfg(feature = "tty")]
 mod udev;
+mod ventana;
+mod xwayland;
 mod ventanas;
 mod winit;
 
 use smithay::reexports::{
     calloop::EventLoop,
-    wayland_server::{Display, DisplayHandle},
+    wayland_server::Display,
 };
 pub use state::NexWm;
-
-pub struct CalloopData {
-    state: NexWm,
-    display_handle: DisplayHandle,
-}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
@@ -40,22 +37,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing_subscriber::fmt().init();
     }
 
-    // Los programas lanzados no se esperan: que el kernel recoja los procesos terminados.
-    // SAFETY: cambiar la disposición de SIGCHLD al arrancar, antes de crear hilos propios.
-    unsafe {
-        libc::signal(libc::SIGCHLD, libc::SIG_IGN);
-    }
-
-    let mut event_loop: EventLoop<'static, CalloopData> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<'static, NexWm> = EventLoop::try_new()?;
 
     let display: Display<NexWm> = Display::new()?;
-    let display_handle = display.handle();
-    let state = NexWm::new(&mut event_loop, display)?;
-
-    let mut data = CalloopData {
-        state,
-        display_handle,
-    };
+    // El propio estado es el dato del bucle de eventos (lo exige el gestor de X11).
+    let mut data = NexWm::new(&mut event_loop, display)?;
 
     // Backend: anidado si hay una sesión gráfica anfitriona; si no, sesión real.
     let argumentos: Vec<String> = std::env::args().collect();
@@ -74,16 +60,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(not(feature = "tty"))]
         return Err("compilado sin la feature `tty`: solo puede ejecutarse anidado".into());
     }
-    std::env::set_var("WAYLAND_DISPLAY", &data.state.socket_name);
+    std::env::set_var("WAYLAND_DISPLAY", &data.socket_name);
     std::env::set_var("XDG_CURRENT_DESKTOP", "NexWM");
+    data.iniciar_xwayland();
     std::env::set_var("XDG_SESSION_TYPE", "wayland");
 
     // Reloj de la barra: despierta justo al cambiar de minuto, y nada más.
     event_loop.handle().insert_source(
         smithay::reexports::calloop::timer::Timer::from_duration(barra::hasta_el_proximo_minuto()),
         |_, _, data| {
-            data.state.reloj = barra::texto_reloj();
-            data.state.schedule_redraw();
+            data.reloj = barra::texto_reloj();
+            data.schedule_redraw();
             smithay::reexports::calloop::timer::TimeoutAction::ToDuration(barra::hasta_el_proximo_minuto())
         },
     )?;

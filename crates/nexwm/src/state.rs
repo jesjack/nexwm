@@ -26,7 +26,6 @@ use smithay::input::pointer::CursorIcon;
 
 use crate::{
     decoracion::{self, Zona},
-    CalloopData,
 };
 
 pub struct NexWm {
@@ -73,9 +72,15 @@ pub struct NexWm {
     /// linux-dmabuf (solo en sesión real, donde hay GPU propia).
     pub dmabuf_state: Option<smithay::wayland::dmabuf::DmabufState>,
 
+    /// Xwayland: gestor de ventanas X11, su protocolo y la ventana que espera el foco
+    /// hasta que Xwayland le asocie superficie.
+    pub xwm: Option<smithay::xwayland::X11Wm>,
+    pub xwayland_shell_state: smithay::wayland::xwayland_shell::XWaylandShellState,
+    pub foco_pendiente: Option<Window>,
+
     /// Menú de diseños abierto y manejador del bucle (para temporizadores puntuales).
     pub menu_disenos: Option<crate::disenos::MenuDisenos>,
-    pub handle: smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
+    pub handle: smithay::reexports::calloop::LoopHandle<'static, NexWm>,
     /// Último clic en una barra de título (para el doble clic).
     pub ultimo_clic_titulo: Option<(Window, std::time::Instant)>,
 
@@ -95,10 +100,11 @@ impl NexWm {
         }
     }
 
-    pub fn new(event_loop: &mut EventLoop<'static, CalloopData>, display: Display<Self>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(event_loop: &mut EventLoop<'static, NexWm>, display: Display<Self>) -> Result<Self, Box<dyn std::error::Error>> {
         let start_time = std::time::Instant::now();
 
         let dh = display.handle();
+        let xwayland_shell_state = smithay::wayland::xwayland_shell::XWaylandShellState::new::<Self>(&dh);
 
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
@@ -170,6 +176,9 @@ impl NexWm {
             cursor_cliente: CursorIcon::Default,
             ultimo_clic_titulo: None,
             menu_disenos: None,
+            xwm: None,
+            xwayland_shell_state,
+            foco_pendiente: None,
             estado_cursor: smithay::input::pointer::CursorImageStatus::default_named(),
             vt_pendiente: None,
             dmabuf_state: None,
@@ -182,7 +191,7 @@ impl NexWm {
 
     fn init_wayland_listener(
         display: Display<NexWm>,
-        event_loop: &mut EventLoop<CalloopData>,
+        event_loop: &mut EventLoop<'static, NexWm>,
     ) -> Result<OsString, Box<dyn std::error::Error>> {
         // Socket Wayland en XDG_RUNTIME_DIR, con el primer nombre libre (wayland-1, wayland-2…).
         let listening_socket = ListeningSocketSource::new_auto().map_err(|e| {
@@ -213,8 +222,9 @@ impl NexWm {
                 Generic::new(display, Interest::READ, Mode::Level),
                 |_, display, state| {
                     // Safety: we don't drop the display
-                    unsafe {
-                        display.get_mut().dispatch_clients(&mut state.state).unwrap();
+                    // SAFETY: el Display vive en esta fuente del bucle y no se libera.
+                    if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
+                        tracing::warn!(%e, "error al atender a los clientes");
                     }
                     Ok(PostAction::Continue)
                 },

@@ -19,7 +19,8 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Atajos configurables y recarga sin reiniciar.
 - [ ] Atajos de teclado (lanzar terminal, cerrar, cambiar de foco, mover a escritorio).
 - [ ] Escritorios virtuales.
-- [ ] Xwayland (apps X11).
+- [x] Xwayland (apps X11): ventanas X11 con marco NexFluid, barra, acople; menús override-redirect;
+      arranque opcional (`xwayland` en config.toml).
 
 ## Fase 2 — Barra NexFluid propia
 - [x] Integrada en el compositor (sin IPC, mismo render y resortes; decisión de optimización).

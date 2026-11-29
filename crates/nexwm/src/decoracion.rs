@@ -8,6 +8,7 @@
 //! derecha) que rodean al cliente, para que el shader nunca se ejecute bajo la
 //! ventana. Las piezas solo se marcan como dañadas si su estado cambió.
 
+use crate::ventana::VentanaExt;
 use std::cell::RefCell;
 
 use smithay::{
@@ -23,12 +24,7 @@ use smithay::{
         },
     },
     desktop::Window,
-    reexports::wayland_protocols::xdg::{
-        decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as ModoDecoracion,
-        shell::server::xdg_toplevel,
-    },
     utils::{Logical, Point, Rectangle},
-    wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
 use crate::{estilo::*, grabs::resize_grab::ResizeEdge, texto};
@@ -77,15 +73,11 @@ pub enum Zona {
 /// ¿Esta ventana pidió (o aceptó) decoraciones de servidor? Las que se dibujan
 /// su propia barra (GTK con CSD) no llevan marco, para no duplicarlo.
 pub fn tiene_marco(window: &Window) -> bool {
-    window
-        .toplevel()
-        .is_some_and(|t| t.current_state().decoration_mode == Some(ModoDecoracion::ServerSide))
+    window.tiene_marco()
 }
 
 pub fn esta_maximizada(window: &Window) -> bool {
-    window
-        .toplevel()
-        .is_some_and(|t| t.current_state().states.contains(xdg_toplevel::State::Maximized))
+    window.maximizada()
 }
 
 /// Rectángulo exterior del marco (borde + barra + cliente).
@@ -287,17 +279,7 @@ pub fn compilar(renderer: &mut GlesRenderer) -> GlesPixelProgram {
 // ------------------------------------------------------------------ texto
 
 pub fn titulo(window: &Window) -> String {
-    window
-        .toplevel()
-        .and_then(|t| {
-            with_states(t.wl_surface(), |states| {
-                states
-                    .data_map
-                    .get::<XdgToplevelSurfaceData>()
-                    .and_then(|d| d.lock().unwrap().title.clone())
-            })
-        })
-        .unwrap_or_default()
+    window.titulo()
 }
 
 // ------------------------------------------------------------------ estado por ventana

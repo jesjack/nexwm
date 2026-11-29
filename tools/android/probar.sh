@@ -20,7 +20,7 @@ if [[ "${1:-}" == "preparar" ]]; then
       ca-certificates curl build-essential pkg-config \
       libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libegl-dev libgles-dev libegl1 libgles2 \
       libgl1-mesa-dri libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
-      foot fonts-dejavu-core xdotool tzdata
+      foot fonts-dejavu-core xdotool tzdata xwayland x11-xkb-utils xterm
     [ -x /root/.cargo/bin/cargo ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal'
   exit 0
 fi

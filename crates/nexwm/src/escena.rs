@@ -4,6 +4,7 @@
 //! cliente, título y marco; la vista previa de acople bajo la de arriba) y fondo.
 //! Los backends solo deciden cuándo y dónde se pinta; qué se pinta sale de aquí.
 
+use crate::ventana::VentanaExt;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -204,9 +205,9 @@ fn elementos_de_escena(
     for window in state.space.elements().rev() {
         let Some(contenido) = state.contenido(window) else { continue };
 
-        let con_buffer = window.toplevel().is_some_and(|t| {
-            with_renderer_surface_state(t.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
-        });
+        let con_buffer = window
+            .superficie()
+            .is_some_and(|s| with_renderer_surface_state(&s, |st| st.buffer().is_some()).unwrap_or(false));
         if !con_buffer {
             // Aún sin búfer: no hay nada que mostrar ni animar todavía.
             continue;
@@ -215,7 +216,7 @@ fn elementos_de_escena(
         // ---- animaciones de esta ventana (se crean con su primer fotograma visible)
         window.user_data().insert_if_missing(|| RefCell::new(AnimVentana::new(ahora)));
         let mut anim = window.user_data().get::<RefCell<AnimVentana>>().unwrap().borrow_mut();
-        let enfocada = foco.as_ref().is_some_and(|f| window.toplevel().is_some_and(|t| t.wl_surface() == f));
+        let enfocada = foco.as_ref().is_some_and(|f| window.es_superficie(f));
         let hover = state.hover.as_ref().filter(|(w, _)| w == window).map(|(_, z)| *z);
         anim.foco.ir_a(if enfocada { 1.0 } else { 0.0 }, ahora);
         anim.hover_cerrar.ir_a(if hover == Some(Zona::Cerrar) { 1.0 } else { 0.0 }, ahora);
@@ -231,7 +232,7 @@ fn elementos_de_escena(
         let mut piezas: Vec<ElementoVentana> = window.render_elements(renderer, origen, Scale::from(1.0), opacidad);
         // Esquinas inferiores redondeadas: solo la superficie principal y si lleva marco sin maximizar.
         if decoracion::tiene_marco(window) && !decoracion::esta_maximizada(window) {
-            if let Some(principal) = window.toplevel().map(|t| Id::from_wayland_resource(t.wl_surface())) {
+            if let Some(principal) = window.superficie().map(|s| Id::from_wayland_resource(&s)) {
                 let radio = (crate::estilo::radio() - crate::estilo::BORDE as f32).max(0.0);
                 let exp = crate::estilo::exponente_esquina();
                 piezas = piezas
@@ -259,10 +260,10 @@ fn elementos_de_escena(
             decoracion::elementos(renderer, programa, window, contenido, visual, &titulo, maximizada, &mut piezas);
         }
         // Instantánea barata (referencias, sin copias) por si la ventana se cierra antes del próximo fotograma.
-        if let Some(t) = window.toplevel() {
+        if let Some(sup) = window.superficie() {
             let contexto = renderer.context_id();
-            let textura = with_renderer_surface_state(t.wl_surface(), |s| s.texture::<GlesTexture>(contexto).cloned()).flatten();
-            let clave = t.wl_surface().id();
+            let textura = with_renderer_surface_state(&sup, |s| s.texture::<GlesTexture>(contexto).cloned()).flatten();
+            let clave = sup.id();
             vistos.insert(clave.clone());
             instantaneas.insert(
                 clave,
