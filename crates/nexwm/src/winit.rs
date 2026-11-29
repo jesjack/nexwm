@@ -110,14 +110,14 @@ pub fn init_winit(
             let mut p = pintor.borrow_mut();
             let elapsed = p.last_frame.elapsed();
             if elapsed >= FRAME {
-                p.render(data);
+                p.render(data, false);
             } else if !p.timer_armed {
                 p.timer_armed = true;
                 let pintor = pintor.clone();
                 let _ = handle.insert_source(Timer::from_duration(FRAME - elapsed), move |_, _, data| {
                     let mut p = pintor.borrow_mut();
                     p.timer_armed = false;
-                    p.render(data);
+                    p.render(data, false);
                     TimeoutAction::Drop
                 });
             }
@@ -138,7 +138,9 @@ pub fn init_winit(
             data.state.schedule_redraw();
         }
         WinitEvent::Input(event) => data.state.process_input_event(event),
-        WinitEvent::Redraw => pintor.borrow_mut().render(data),
+        // winit emite Redraw cuando X11 expone la ventana (p. ej. Termux:X11 vuelve del
+        // segundo plano): el servidor perdió los píxeles, hay que repintar todo.
+        WinitEvent::Redraw => pintor.borrow_mut().render(data, true),
         WinitEvent::CloseRequested => data.state.loop_signal.stop(),
         _ => (),
     })?;
@@ -156,12 +158,14 @@ struct Pintor {
 }
 
 impl Pintor {
-    fn render(&mut self, data: &mut CalloopData) {
+    /// `completo`: ignorar lo que creemos que conserva el buffer y repintar toda la salida.
+    fn render(&mut self, data: &mut CalloopData, completo: bool) {
         self.last_frame = Instant::now();
         let state = &mut data.state;
         // Con la edad del buffer el tracker sabe qué conserva y repinta solo lo nuevo.
-        let age = self.backend.buffer_age().unwrap_or(0);
+        let age = if completo { 0 } else { self.backend.buffer_age().unwrap_or(0) };
 
+        let t0 = Instant::now();
         let damage = {
             let (renderer, mut framebuffer) = self.backend.bind().unwrap();
             let elementos = elementos_de_escena(renderer, &self.programa_marco, state);
@@ -176,11 +180,19 @@ impl Pintor {
                 .ok()
                 .and_then(|r| r.damage.cloned())
         };
-        tracing::debug!(age, ventanas = state.space.elements().count(), dano = ?damage.as_ref().map(|d| d.len()), "fotograma");
+        let t1 = Instant::now();
+        let area: i32 = damage.as_ref().map_or(0, |d| d.iter().map(|r| r.size.w * r.size.h).sum());
         // Sin daño no hay intercambio de buffers: nada viaja al servidor X.
-        if let Some(damage) = damage {
-            self.backend.submit(Some(&damage)).unwrap();
+        if let Some(damage) = &damage {
+            self.backend.submit(Some(damage)).unwrap();
         }
+        tracing::debug!(
+            age,
+            px = area,
+            pintar_us = (t1 - t0).as_micros() as u64,
+            enviar_us = t1.elapsed().as_micros() as u64,
+            "fotograma"
+        );
 
         let output = &self.output;
         state.space.elements().for_each(|window| {
