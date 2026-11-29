@@ -42,9 +42,19 @@ pub struct NexWm {
     pub popups: PopupManager,
 
     pub seat: Seat<Self>,
+
+    /// Despierta al backend para que pinte un fotograma (ver `winit.rs`).
+    pub redraw_ping: Option<smithay::reexports::calloop::ping::Ping>,
 }
 
 impl NexWm {
+    /// Algo visible cambió: pedir un fotograma (se agrupan y se limitan a ~60 Hz).
+    pub fn schedule_redraw(&self) {
+        if let Some(ping) = &self.redraw_ping {
+            ping.ping();
+        }
+    }
+
     pub fn new(event_loop: &mut EventLoop<CalloopData>, display: Display<Self>) -> Self {
         let start_time = std::time::Instant::now();
 
@@ -97,6 +107,7 @@ impl NexWm {
             data_device_state,
             popups,
             seat,
+            redraw_ping: None,
         }
     }
 

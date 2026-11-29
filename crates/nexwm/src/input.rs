@@ -15,6 +15,8 @@ use crate::state::NexWm;
 
 impl NexWm {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        // Mover o enfocar ventanas cambia la imagen; el cursor lo pinta el anfitrión.
+        self.schedule_redraw();
         match event {
             InputEvent::Keyboard { event, .. } => {
                 let serial = SERIAL_COUNTER.next_serial();

@@ -9,7 +9,7 @@ DISTRO=debian
 
 # PATH sin /data/data/com.termux/...: si no, se cuela el cargo de Termux (target Android).
 DPATH=/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-dentro() { proot-distro login "$DISTRO" --shared-tmp --bind "$REPO:/nexwm" -- env PATH="$DPATH" DISPLAY=:0 bash -c "$1"; }
+dentro() { proot-distro login "$DISTRO" --shared-tmp --bind "$REPO:/nexwm" -- env PATH="$DPATH" DISPLAY=:0 LANG=C.UTF-8 NEXWM_PANTALLA_COMPLETA=1 RUST_LOG="${RUST_LOG:-info}" bash -c "$1"; }
 
 if [[ "${1:-}" == "preparar" ]]; then
   dentro 'set -e
@@ -18,7 +18,7 @@ if [[ "${1:-}" == "preparar" ]]; then
       ca-certificates curl build-essential pkg-config \
       libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libegl-dev libgles-dev libegl1 libgles2 \
       libgl1-mesa-dri libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
-      foot fonts-dejavu-core
+      foot fonts-dejavu-core xdotool
     [ -x /root/.cargo/bin/cargo ] || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal'
   exit 0
 fi
@@ -33,4 +33,8 @@ am start -n com.termux.x11/com.termux.x11.MainActivity >/dev/null 2>&1 || true
 # CARGO_TARGET_DIR fuera del repo compartido: el target de Termux (Android) no sirve en Debian (glibc).
 dentro 'export CARGO_TARGET_DIR=~/nexwm-target LIBGL_ALWAYS_SOFTWARE=1 XDG_RUNTIME_DIR=/tmp/nexwm-run
   mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
-  cd /nexwm && cargo build --release -p nexwm && RUST_LOG=info ~/nexwm-target/release/nexwm '"${*:+-c \"$*\"}"
+  cd /nexwm && cargo build --release -p nexwm || exit 1
+  ~/nexwm-target/release/nexwm '"${*:+-c \"$*\"}"' &
+  # Termux:X11 no tiene gestor de ventanas: nadie da el foco de teclado a NexWM.
+  xdotool search --sync --name "^NexWM$" windowfocus --sync >/dev/null 2>&1
+  wait'

@@ -701,6 +701,7 @@ dependencies = [
  "bitflags 2.13.2",
  "nexfluid-tokens",
  "smithay",
+ "tracing",
  "tracing-subscriber",
 ]
 

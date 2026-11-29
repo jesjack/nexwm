@@ -51,8 +51,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    event_loop.run(None, &mut data, move |_| {
-        // NexWM en marcha
+    event_loop.run(None, &mut data, move |data| {
+        // Enviar a los clientes lo que se haya respondido en esta vuelta del bucle.
+        // No basta con hacerlo al renderizar: si no hay nada que pintar, un cliente
+        // nuevo se quedaría esperando la respuesta a su primera petición.
+        let _ = data.display_handle.flush_clients();
     })?;
 
     Ok(())

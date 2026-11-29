@@ -1,18 +1,38 @@
-use std::time::Duration;
+//! Backend de desarrollo: NexWM dentro de una ventana (X11 o Wayland anfitrión).
+//!
+//! Se renderiza **solo cuando hay algo nuevo** (commit de un cliente, entrada,
+//! cambio de tamaño) y solo la región dañada. Sin cambios, el bucle duerme.
+
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::{
         renderer::{
             damage::OutputDamageTracker, element::surface::WaylandSurfaceRenderElement, gles::GlesRenderer,
         },
-        winit::{self, WinitEvent},
+        winit::{self, WinitEvent, WinitGraphicsBackend},
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
-    reexports::calloop::EventLoop,
-    utils::{Rectangle, Transform},
+    reexports::calloop::{
+        ping::make_ping,
+        timer::{TimeoutAction, Timer},
+        EventLoop,
+    },
+    reexports::winit::{
+        dpi::{LogicalSize, PhysicalPosition},
+        window::Window as WinitWindow,
+    },
+    utils::Transform,
 };
 
 use crate::{CalloopData, NexWm};
+
+/// Tope de fotogramas: aunque un cliente haga commit más rápido, no pasamos de ~60 Hz.
+const FRAME: Duration = Duration::from_micros(16_667);
 
 pub fn init_winit(
     event_loop: &mut EventLoop<CalloopData>,
@@ -21,7 +41,23 @@ pub fn init_winit(
     let display_handle = &mut data.display_handle;
     let state = &mut data.state;
 
-    let (mut backend, winit) = winit::init()?;
+    let (backend, winit) = winit::init_from_attributes::<GlesRenderer>(
+        WinitWindow::default_attributes()
+            .with_inner_size(LogicalSize::new(1280.0, 800.0))
+            .with_title("NexWM")
+            .with_visible(true),
+    )?;
+    {
+        let window = backend.window();
+        // Ocupar todo el servidor X anfitrión (p. ej. Termux:X11, que no tiene gestor de
+        // ventanas que la maximice).
+        if std::env::var_os("NEXWM_PANTALLA_COMPLETA").is_some_and(|v| v != "0") {
+            if let Some(monitor) = window.current_monitor() {
+                let _ = window.request_inner_size(monitor.size());
+                window.set_outer_position(PhysicalPosition::new(0, 0));
+            }
+        }
+    }
 
     let mode = Mode {
         size: backend.window_size(),
@@ -33,7 +69,7 @@ pub fn init_winit(
         PhysicalProperties {
             size: (0, 0).into(),
             subpixel: Subpixel::Unknown,
-            make: "Smithay".into(),
+            make: "NexWM".into(),
             model: "Winit".into(),
         },
     );
@@ -43,75 +79,111 @@ pub fn init_winit(
 
     state.space.map_output(&output, (0, 0));
 
-    let mut damage_tracker = OutputDamageTracker::from_output(&output);
-
     std::env::set_var("WAYLAND_DISPLAY", &state.socket_name);
 
-    event_loop.handle().insert_source(winit, move |event, _, data| {
-        let display = &mut data.display_handle;
-        let state = &mut data.state;
-
-        match event {
-            WinitEvent::Resized { size, .. } => {
-                output.change_current_state(
-                    Some(Mode {
-                        size,
-                        refresh: 60_000,
-                    }),
-                    None,
-                    None,
-                    None,
-                );
-            }
-            WinitEvent::Input(event) => state.process_input_event(event),
-            WinitEvent::Redraw => {
-                let size = backend.window_size();
-                let damage = Rectangle::from_size(size);
-
-                {
-                    let (renderer, mut framebuffer) = backend.bind().unwrap();
-                    smithay::desktop::space::render_output::<
-                        _,
-                        WaylandSurfaceRenderElement<GlesRenderer>,
-                        _,
-                        _,
-                    >(
-                        &output,
-                        renderer,
-                        &mut framebuffer,
-                        1.0,
-                        0,
-                        [&state.space],
-                        &[],
-                        &mut damage_tracker,
-                        nexfluid_tokens::ThemeId::EditorialDark.theme().bg.to_array(),
-                    )
-                    .unwrap();
-                }
-                backend.submit(Some(&[damage])).unwrap();
-
-                state.space.elements().for_each(|window| {
-                    window.send_frame(
-                        &output,
-                        state.start_time.elapsed(),
-                        Some(Duration::ZERO),
-                        |_, _| Some(output.clone()),
-                    )
+    // ---- Fotogramas a demanda.
+    // `state.schedule_redraw()` hace ping; aquí se pinta ya o en el siguiente hueco
+    // de 16,7 ms (un único temporizador a la vez). Se pinta directamente desde el
+    // bucle de calloop: `request_redraw()` de winit en X11 se queda en cola hasta
+    // que llega otro evento de X, y los clientes no se verían hasta mover el ratón.
+    let pintor = Rc::new(RefCell::new(Pintor {
+        backend,
+        damage_tracker: OutputDamageTracker::from_output(&output),
+        output: output.clone(),
+        last_frame: Instant::now() - FRAME,
+        timer_armed: false,
+    }));
+    let (ping, ping_source) = make_ping()?;
+    state.redraw_ping = Some(ping);
+    {
+        let pintor = pintor.clone();
+        let handle = event_loop.handle();
+        event_loop.handle().insert_source(ping_source, move |_, _, data| {
+            let mut p = pintor.borrow_mut();
+            let elapsed = p.last_frame.elapsed();
+            if elapsed >= FRAME {
+                p.render(data);
+            } else if !p.timer_armed {
+                p.timer_armed = true;
+                let pintor = pintor.clone();
+                let _ = handle.insert_source(Timer::from_duration(FRAME - elapsed), move |_, _, data| {
+                    let mut p = pintor.borrow_mut();
+                    p.timer_armed = false;
+                    p.render(data);
+                    TimeoutAction::Drop
                 });
-
-                state.space.refresh();
-                state.popups.cleanup();
-                let _ = display.flush_clients();
-
-                // Ask for redraw to schedule new frame.
-                backend.window().request_redraw();
             }
-            WinitEvent::CloseRequested => {
-                state.loop_signal.stop();
-            }
-            _ => (),
-        };
+        })?;
+    }
+
+    event_loop.handle().insert_source(winit, move |event, _, data| match event {
+        WinitEvent::Resized { size, .. } => {
+            output.change_current_state(
+                Some(Mode {
+                    size,
+                    refresh: 60_000,
+                }),
+                None,
+                None,
+                None,
+            );
+            data.state.schedule_redraw();
+        }
+        WinitEvent::Input(event) => data.state.process_input_event(event),
+        WinitEvent::Redraw => pintor.borrow_mut().render(data),
+        WinitEvent::CloseRequested => data.state.loop_signal.stop(),
+        _ => (),
     })?;
 
     Ok(())
+}
+
+struct Pintor {
+    backend: WinitGraphicsBackend<GlesRenderer>,
+    damage_tracker: OutputDamageTracker,
+    output: Output,
+    last_frame: Instant,
+    timer_armed: bool,
+}
+
+impl Pintor {
+    fn render(&mut self, data: &mut CalloopData) {
+        self.last_frame = Instant::now();
+        let state = &mut data.state;
+        // Con la edad del buffer el tracker sabe qué conserva y repinta solo lo nuevo.
+        let age = self.backend.buffer_age().unwrap_or(0);
+
+        let damage = {
+            let (renderer, mut framebuffer) = self.backend.bind().unwrap();
+            smithay::desktop::space::render_output::<_, WaylandSurfaceRenderElement<GlesRenderer>, _, _>(
+                &self.output,
+                renderer,
+                &mut framebuffer,
+                1.0,
+                age,
+                [&state.space],
+                &[],
+                &mut self.damage_tracker,
+                nexfluid_tokens::ThemeId::EditorialDark.theme().bg.to_array(),
+            )
+            .ok()
+            .and_then(|r| r.damage.cloned())
+        };
+        tracing::debug!(age, ventanas = state.space.elements().count(), dano = ?damage.as_ref().map(|d| d.len()), "fotograma");
+        // Sin daño no hay intercambio de buffers: nada viaja al servidor X.
+        if let Some(damage) = damage {
+            self.backend.submit(Some(&damage)).unwrap();
+        }
+
+        let output = &self.output;
+        state.space.elements().for_each(|window| {
+            window.send_frame(output, state.start_time.elapsed(), Some(Duration::ZERO), |_, _| {
+                Some(output.clone())
+            })
+        });
+
+        state.space.refresh();
+        state.popups.cleanup();
+        let _ = data.display_handle.flush_clients();
+    }
 }
