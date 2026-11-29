@@ -66,6 +66,13 @@ pub struct NexWm {
     /// Cursor que debe mostrarse y el que pidió el cliente bajo el puntero.
     pub cursor: CursorIcon,
     pub cursor_cliente: CursorIcon,
+    /// Imagen de cursor pedida por el cliente (el backend real la dibuja).
+    pub estado_cursor: smithay::input::pointer::CursorImageStatus,
+    /// Terminal virtual a la que cambiar (Ctrl+Alt+F1…F12, solo en sesión real).
+    pub vt_pendiente: Option<i32>,
+    /// linux-dmabuf (solo en sesión real, donde hay GPU propia).
+    pub dmabuf_state: Option<smithay::wayland::dmabuf::DmabufState>,
+
     /// Menú de diseños abierto y manejador del bucle (para temporizadores puntuales).
     pub menu_disenos: Option<crate::disenos::MenuDisenos>,
     pub handle: smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
@@ -88,7 +95,7 @@ impl NexWm {
         }
     }
 
-    pub fn new(event_loop: &mut EventLoop<'static, CalloopData>, display: Display<Self>) -> Self {
+    pub fn new(event_loop: &mut EventLoop<'static, CalloopData>, display: Display<Self>) -> Result<Self, Box<dyn std::error::Error>> {
         let start_time = std::time::Instant::now();
 
         let dh = display.handle();
@@ -104,7 +111,7 @@ impl NexWm {
 
         // A seat is a group of keyboards, pointer and touch devices.
         // A seat typically has a pointer and maintains a keyboard focus and a pointer focus.
-        let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "winit");
+        let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
 
         // Notify clients that we have a keyboard, for the sake of the example we assume that keyboard is always present.
         // You may want to track keyboard hot-plug in real compositor.
@@ -120,12 +127,12 @@ impl NexWm {
         // Outputs become views of a part of the Space and can be rendered via Space::render_output.
         let space = Space::default();
 
-        let socket_name = Self::init_wayland_listener(display, event_loop);
+        let socket_name = Self::init_wayland_listener(display, event_loop)?;
 
         // Get the loop signal, used to stop the event loop
         let loop_signal = event_loop.get_signal();
 
-        Self {
+        Ok(Self {
             start_time,
             display_handle: dh,
 
@@ -153,19 +160,24 @@ impl NexWm {
             cursor_cliente: CursorIcon::Default,
             ultimo_clic_titulo: None,
             menu_disenos: None,
+            estado_cursor: smithay::input::pointer::CursorImageStatus::default_named(),
+            vt_pendiente: None,
+            dmabuf_state: None,
             handle: event_loop.handle(),
             arrastrando: None,
             vista_previa: None,
             redraw_ping: None,
-        }
+        })
     }
 
     fn init_wayland_listener(
         display: Display<NexWm>,
         event_loop: &mut EventLoop<CalloopData>,
-    ) -> OsString {
-        // Creates a new listening socket, automatically choosing the next available `wayland` socket name.
-        let listening_socket = ListeningSocketSource::new_auto().unwrap();
+    ) -> Result<OsString, Box<dyn std::error::Error>> {
+        // Socket Wayland en XDG_RUNTIME_DIR, con el primer nombre libre (wayland-1, wayland-2…).
+        let listening_socket = ListeningSocketSource::new_auto().map_err(|e| {
+            format!("no se pudo crear el socket Wayland ({e}); ¿existe XDG_RUNTIME_DIR y es tuyo?")
+        })?;
 
         // Get the name of the listening socket.
         // Clients will connect to this socket.
@@ -199,7 +211,7 @@ impl NexWm {
             )
             .unwrap();
 
-        socket_name
+        Ok(socket_name)
     }
 
     /// Rectángulo del contenido (cliente) de una ventana en el espacio.

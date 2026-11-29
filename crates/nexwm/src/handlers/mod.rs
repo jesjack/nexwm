@@ -29,6 +29,7 @@ impl SeatHandler for NexWm {
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: smithay::input::pointer::CursorImageStatus) {
         use smithay::input::pointer::{CursorIcon, CursorImageStatus};
         // Cursores con nombre se respetan; las imágenes propias del cliente, por ahora, flecha.
+        self.estado_cursor = image.clone();
         self.cursor_cliente = match image {
             CursorImageStatus::Named(icono) => icono,
             _ => CursorIcon::Default,
@@ -73,3 +74,20 @@ delegate_data_device!(NexWm);
 
 impl OutputHandler for NexWm {}
 delegate_output!(NexWm);
+
+// linux-dmabuf: se acepta el búfer; si no se puede usar, el render lo omite.
+impl smithay::wayland::dmabuf::DmabufHandler for NexWm {
+    fn dmabuf_state(&mut self) -> &mut smithay::wayland::dmabuf::DmabufState {
+        self.dmabuf_state.as_mut().expect("dmabuf sin global")
+    }
+
+    fn dmabuf_imported(
+        &mut self,
+        _global: &smithay::wayland::dmabuf::DmabufGlobal,
+        _dmabuf: smithay::backend::allocator::dmabuf::Dmabuf,
+        notifier: smithay::wayland::dmabuf::ImportNotifier,
+    ) {
+        let _ = notifier.successful::<NexWm>();
+    }
+}
+smithay::delegate_dmabuf!(NexWm);

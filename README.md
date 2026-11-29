@@ -58,17 +58,28 @@ sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev \
   libseat-dev libdrm-dev foot
 ```
 
-Fedora: `wayland-devel libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel systemd-devel libinput-devel libseat-devel libdrm-devel`.
-Arch: `wayland libxkbcommon mesa libinput seatd libdrm`.
+Fedora: `wayland-devel libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel systemd-devel libinput-devel libseat-devel libdrm-devel foot`.
+Arch: `wayland libxkbcommon mesa libinput seatd libdrm foot`.
+
+### Dentro de tu escritorio actual (anidado)
 
 ```sh
-cargo run -p nexwm                 # se abre en una ventana dentro de tu sesión actual (X11 o Wayland)
-cargo run -p nexwm -- -c alacritty # lanzar otro cliente
-cargo test --workspace
+cargo run --release -p nexwm                 # se abre en una ventana de tu sesión (X11 o Wayland)
+cargo run --release -p nexwm -- -c alacritty # con otro programa inicial
 ```
 
-Desde otra terminal puedes abrir apps dentro de NexWM con `WAYLAND_DISPLAY=wayland-1 <app>`
-(el nombre del socket sale en el log).
+### Como sesión propia
+
+```sh
+tools/instalar.sh     # compila e instala nexwm y su archivo de sesión
+```
+
+Después, en la pantalla de inicio de sesión elige **NexWM** (o ejecuta `nexwm` desde una TTY).
+Necesita `systemd-logind` o `seatd`. **Ctrl+Alt+Retroceso** cierra NexWM; Ctrl+Alt+F1…F12 cambia
+de terminal virtual. Alcance actual: una GPU y el primer monitor conectado.
+
+El backend se elige solo (anidado si hay `WAYLAND_DISPLAY`/`DISPLAY`, sesión real si no); se puede
+forzar con `--anidado` o `--tty`.
 
 ### En un teléfono Android (sin PC)
 

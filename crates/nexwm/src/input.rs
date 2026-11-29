@@ -1,7 +1,7 @@
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
-        KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+        KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
         keyboard::{FilterResult, Keysym},
@@ -15,7 +15,7 @@ use smithay::{
     desktop::Window,
     input::pointer::{Focus, GrabStartData as PointerGrabStartData},
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
-    utils::Serial,
+    utils::{Logical, Point, Serial},
 };
 
 use smithay::input::pointer::CursorIcon;
@@ -63,6 +63,13 @@ impl NexWm {
                         if pulsada && m.ctrl && m.alt && sym == Keysym::space {
                             return FilterResult::Intercept(Atajo::Lanzador);
                         }
+                        // Salida de emergencia y cambio de terminal virtual.
+                        if pulsada && m.ctrl && m.alt && sym == Keysym::BackSpace {
+                            return FilterResult::Intercept(Atajo::Salir);
+                        }
+                        if pulsada && (0x1008FE01..=0x1008FE0C).contains(&sym.raw()) {
+                            return FilterResult::Intercept(Atajo::Vt((sym.raw() - 0x1008FE00) as i32));
+                        }
                         // Con el lanzador abierto, el teclado es suyo.
                         if st.lanzador.is_some() {
                             return FilterResult::Intercept(if pulsada { Atajo::TeclaLanzador(sym) } else { Atajo::Nada });
@@ -87,71 +94,28 @@ impl NexWm {
                     Some(Atajo::Acople(f)) => self.acople_teclado(f),
                     Some(Atajo::Lanzador) => self.alternar_lanzador(),
                     Some(Atajo::TeclaLanzador(sym)) => self.tecla_lanzador(sym),
+                    Some(Atajo::Salir) => self.loop_signal.stop(),
+                    Some(Atajo::Vt(n)) => self.vt_pendiente = Some(n),
                     Some(Atajo::Nada) | None => {}
                 }
                 if alternar_lanzador {
                     self.alternar_lanzador();
                 }
             }
-            InputEvent::PointerMotion { .. } => {}
+            InputEvent::PointerMotion { event, .. } => {
+                // Ratón real (libinput): desplazamiento relativo, limitado a la salida.
+                let pointer = self.seat.get_pointer().unwrap();
+                let Some(salida) = self.salida() else { return };
+                let mut pos = pointer.current_location() + event.delta();
+                pos.x = pos.x.clamp(salida.loc.x as f64, (salida.loc.x + salida.size.w - 1) as f64);
+                pos.y = pos.y.clamp(salida.loc.y as f64, (salida.loc.y + salida.size.h - 1) as f64);
+                self.puntero_movido(pos, event.time_msec());
+            }
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 let output = self.space.outputs().next().unwrap();
-
                 let output_geo = self.space.output_geometry(output).unwrap();
-
                 let pos = event.position_transformed(output_geo.size) + output_geo.loc.to_f64();
-
-                let serial = SERIAL_COUNTER.next_serial();
-
-                let pointer = self.seat.get_pointer().unwrap();
-
-                // El lanzador está encima de todo; luego la barra, las decoraciones y los clientes.
-                if self.lanzador.is_some() && !pointer.is_grabbed() && self.puntero_lanzador(pos) {
-                    pointer.motion(self, None, &MotionEvent { location: pos, serial, time: event.time_msec() });
-                    pointer.frame(self);
-                    return;
-                }
-                let en_barra = if pointer.is_grabbed() {
-                    None
-                } else {
-                    crate::barra::disponer(self).and_then(|d| crate::barra::zona(&d, pos))
-                };
-                if self.hover_barra != en_barra {
-                    self.hover_barra = en_barra;
-                }
-                let deco = if pointer.is_grabbed() || en_barra.is_some() { None } else { self.decoracion_bajo(pos) };
-                let under = if deco.is_some() || en_barra.is_some() { None } else { self.surface_under(pos) };
-                if self.menu_disenos.is_some() && self.puntero_menu_disenos(pos) {
-                    pointer.motion(self, None, &MotionEvent { location: pos, serial, time: event.time_msec() });
-                    pointer.frame(self);
-                    return;
-                }
-                if self.hover.as_ref().map(|(w, z)| (w, *z)) != deco.as_ref().map(|(w, z)| (w, *z)) {
-                    // Entrar en «maximizar» programa el menú de diseños.
-                    if let Some((w, Zona::Maximizar)) = &deco {
-                        let w = w.clone();
-                        self.programar_menu_disenos(&w);
-                    }
-                    self.hover = deco;
-                }
-                if !pointer.is_grabbed() {
-                    self.cursor = match (&self.hover, en_barra, under.is_some()) {
-                        (Some((_, Zona::Borde(b))), _, _) => cursor_de_borde(*b),
-                        (_, _, true) => self.cursor_cliente,
-                        _ => CursorIcon::Default,
-                    };
-                }
-
-                pointer.motion(
-                    self,
-                    under,
-                    &MotionEvent {
-                        location: pos,
-                        serial,
-                        time: event.time_msec(),
-                    },
-                );
-                pointer.frame(self);
+                self.puntero_movido(pos, event.time_msec());
             }
             InputEvent::PointerButton { event, .. } => {
                 let pointer = self.seat.get_pointer().unwrap();
@@ -279,11 +243,70 @@ fn cursor_de_borde(b: ResizeEdge) -> CursorIcon {
     }
 }
 
+impl NexWm {
+    /// El puntero llegó a `pos` (absoluta o acumulada desde un ratón relativo).
+    fn puntero_movido(&mut self, pos: Point<f64, Logical>, time: u32) {
+        let serial = SERIAL_COUNTER.next_serial();
+
+        let pointer = self.seat.get_pointer().unwrap();
+
+        // El lanzador está encima de todo; luego la barra, las decoraciones y los clientes.
+        if self.lanzador.is_some() && !pointer.is_grabbed() && self.puntero_lanzador(pos) {
+            pointer.motion(self, None, &MotionEvent { location: pos, serial, time });
+            pointer.frame(self);
+            return;
+        }
+        let en_barra = if pointer.is_grabbed() {
+            None
+        } else {
+            crate::barra::disponer(self).and_then(|d| crate::barra::zona(&d, pos))
+        };
+        if self.hover_barra != en_barra {
+            self.hover_barra = en_barra;
+        }
+        let deco = if pointer.is_grabbed() || en_barra.is_some() { None } else { self.decoracion_bajo(pos) };
+        let under = if deco.is_some() || en_barra.is_some() { None } else { self.surface_under(pos) };
+        if self.menu_disenos.is_some() && self.puntero_menu_disenos(pos) {
+            pointer.motion(self, None, &MotionEvent { location: pos, serial, time });
+            pointer.frame(self);
+            return;
+        }
+        if self.hover.as_ref().map(|(w, z)| (w, *z)) != deco.as_ref().map(|(w, z)| (w, *z)) {
+            // Entrar en «maximizar» programa el menú de diseños.
+            if let Some((w, Zona::Maximizar)) = &deco {
+                let w = w.clone();
+                self.programar_menu_disenos(&w);
+            }
+            self.hover = deco;
+        }
+        if !pointer.is_grabbed() {
+            self.cursor = match (&self.hover, en_barra, under.is_some()) {
+                (Some((_, Zona::Borde(b))), _, _) => cursor_de_borde(*b),
+                (_, _, true) => self.cursor_cliente,
+                _ => CursorIcon::Default,
+            };
+        }
+
+        pointer.motion(
+            self,
+            under,
+            &MotionEvent {
+                location: pos,
+                serial,
+                time,
+            },
+        );
+        pointer.frame(self);
+    }
+}
+
 /// Lo que un atajo de teclado pide hacer.
 enum Atajo {
     Acople(Flecha),
     Lanzador,
     TeclaLanzador(Keysym),
+    Salir,
+    Vt(i32),
     Nada,
 }
 

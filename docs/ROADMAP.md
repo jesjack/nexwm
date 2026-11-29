@@ -11,8 +11,10 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [x] Render a demanda (0 % CPU en reposo) y prueba en Android con Termux:X11.
 
 ## Fase 1 — Compositor real
-- [ ] Backend **udev/DRM/KMS + libinput + libseat** para arrancar desde una TTY (sesión propia).
-- [ ] Multi-monitor, escalado fraccional, hotplug.
+- [x] Backend **udev/DRM/KMS + libinput + libseat** para arrancar desde una TTY (sesión propia):
+      GLES sobre GBM, linux-dmabuf, cursor NexFluid en plano de cursor, VT y salida de emergencia.
+      **Escrito y compilado en CI; pendiente de probar en hardware real.**
+- [ ] Multi-monitor, escalado fraccional, hotplug (hoy: primer monitor conectado).
 - [x] Configuración en `~/.config/nexwm/config.toml`: tema, dirección, movimiento, terminal, programas al inicio.
 - [ ] Atajos configurables y recarga sin reiniciar.
 - [ ] Atajos de teclado (lanzar terminal, cerrar, cambiar de foco, mover a escritorio).
@@ -56,7 +58,7 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Exportar el tema a GTK4/libadwaita y Qt para que las apps combinen.
 
 ## Fase 5 — Distribución
-- [ ] Archivo de sesión `nexwm.desktop` para GDM/SDDM/greetd.
+- [x] Archivo de sesión `nexwm.desktop` para GDM/SDDM/greetd y `tools/instalar.sh`.
 - [ ] Paquetes: AUR, `.deb`, `.rpm`, Nix.
 
 ## Hardware objetivo

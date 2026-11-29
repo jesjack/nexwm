@@ -16,6 +16,8 @@ mod input;
 mod lanzador;
 mod state;
 mod texto;
+#[cfg(feature = "tty")]
+mod udev;
 mod ventanas;
 mod winit;
 
@@ -47,14 +49,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let display: Display<NexWm> = Display::new()?;
     let display_handle = display.handle();
-    let state = NexWm::new(&mut event_loop, display);
+    let state = NexWm::new(&mut event_loop, display)?;
 
     let mut data = CalloopData {
         state,
         display_handle,
     };
 
-    crate::winit::init_winit(&mut event_loop, &mut data)?;
+    // Backend: anidado si hay una sesión gráfica anfitriona; si no, sesión real.
+    let argumentos: Vec<String> = std::env::args().collect();
+    let anidado = if argumentos.iter().any(|a| a == "--tty") {
+        false
+    } else if argumentos.iter().any(|a| a == "--anidado") {
+        true
+    } else {
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some()
+    };
+    if anidado {
+        crate::winit::init_winit(&mut event_loop, &mut data)?;
+    } else {
+        #[cfg(feature = "tty")]
+        crate::udev::init_udev(&mut event_loop, &mut data)?;
+        #[cfg(not(feature = "tty"))]
+        return Err("compilado sin la feature `tty`: solo puede ejecutarse anidado".into());
+    }
+    std::env::set_var("WAYLAND_DISPLAY", &data.state.socket_name);
+    std::env::set_var("XDG_CURRENT_DESKTOP", "NexWM");
+    std::env::set_var("XDG_SESSION_TYPE", "wayland");
 
     // Reloj de la barra: despierta justo al cambiar de minuto, y nada más.
     event_loop.handle().insert_source(
@@ -66,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).filter(|a| a != "--tty" && a != "--anidado");
     let flag = args.next();
     let arg = args.next();
 

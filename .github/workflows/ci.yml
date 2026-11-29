@@ -8,11 +8,14 @@ jobs:
       - name: Dependencias del sistema
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgles2-mesa-dev pkg-config
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgles2-mesa-dev pkg-config \
+            libudev-dev libinput-dev libgbm-dev libseat-dev libdrm-dev
       - uses: dtolnay/rust-toolchain@stable
         with: { components: clippy }
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --locked
+      - name: Solo modo anidado (sin la feature tty)
+        run: cargo build -p nexwm --no-default-features --locked
       - run: cargo test --workspace --locked
       - run: cargo clippy -p nexfluid-tokens --all-targets -- -D warnings
       - run: cargo clippy -p nexwm

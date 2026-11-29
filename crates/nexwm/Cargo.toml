@@ -20,3 +20,16 @@ bitflags = "2.2.1"
 version = "0.7.0"
 default-features = false
 features = ["backend_winit", "wayland_frontend", "desktop"]
+
+[features]
+default = ["tty"]
+# Sesión real (DRM/KMS + libinput + libseat). Sin ella solo se puede ejecutar anidado.
+tty = [
+    "smithay/backend_udev",
+    "smithay/backend_drm",
+    "smithay/backend_gbm",
+    "smithay/backend_libinput",
+    "smithay/backend_session_libseat",
+    "smithay/backend_egl",
+    "smithay/renderer_gl",
+]

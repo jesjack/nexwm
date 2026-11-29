@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=NexWM
+Comment=Escritorio Wayland con el lenguaje de diseño NexFluid
+Exec=nexwm
+Type=Application
+DesktopNames=NexWM
