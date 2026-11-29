@@ -22,6 +22,8 @@ use smithay::{
     },
 };
 
+use smithay::input::pointer::CursorIcon;
+
 use crate::{
     decoracion::{self, Zona},
     CalloopData,
@@ -61,6 +63,15 @@ pub struct NexWm {
     pub lanzador: Option<crate::lanzador::Lanzador>,
     pub super_solo: bool,
 
+    /// Cursor que debe mostrarse y el que pidió el cliente bajo el puntero.
+    pub cursor: CursorIcon,
+    pub cursor_cliente: CursorIcon,
+    /// Menú de diseños abierto y manejador del bucle (para temporizadores puntuales).
+    pub menu_disenos: Option<crate::disenos::MenuDisenos>,
+    pub handle: smithay::reexports::calloop::LoopHandle<'static, CalloopData>,
+    /// Último clic en una barra de título (para el doble clic).
+    pub ultimo_clic_titulo: Option<(Window, std::time::Instant)>,
+
     /// Ventana que se está arrastrando y zona de acople bajo el puntero (vista previa).
     pub arrastrando: Option<Window>,
     pub vista_previa: Option<crate::acople::ZonaAcople>,
@@ -77,7 +88,7 @@ impl NexWm {
         }
     }
 
-    pub fn new(event_loop: &mut EventLoop<CalloopData>, display: Display<Self>) -> Self {
+    pub fn new(event_loop: &mut EventLoop<'static, CalloopData>, display: Display<Self>) -> Self {
         let start_time = std::time::Instant::now();
 
         let dh = display.handle();
@@ -138,6 +149,11 @@ impl NexWm {
             reloj: crate::barra::texto_reloj(),
             lanzador: None,
             super_solo: false,
+            cursor: CursorIcon::Default,
+            cursor_cliente: CursorIcon::Default,
+            ultimo_clic_titulo: None,
+            menu_disenos: None,
+            handle: event_loop.handle(),
             arrastrando: None,
             vista_previa: None,
             redraw_ping: None,

@@ -6,6 +6,7 @@ mod acople;
 mod barra;
 mod animacion;
 mod decoracion;
+mod disenos;
 mod estilo;
 mod fondo;
 mod grabs;
@@ -40,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         libc::signal(libc::SIGCHLD, libc::SIG_IGN);
     }
 
-    let mut event_loop: EventLoop<CalloopData> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<'static, CalloopData> = EventLoop::try_new()?;
 
     let display: Display<NexWm> = Display::new()?;
     let display_handle = display.handle();

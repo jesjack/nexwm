@@ -18,7 +18,10 @@ use smithay::{
     utils::Serial,
 };
 
+use smithay::input::pointer::CursorIcon;
+
 use crate::{
+    grabs::resize_grab::ResizeEdge,
     acople::Flecha,
     decoracion::Zona,
     grabs::{MoveSurfaceGrab, ResizeSurfaceGrab},
@@ -118,8 +121,25 @@ impl NexWm {
                 }
                 let deco = if pointer.is_grabbed() || en_barra.is_some() { None } else { self.decoracion_bajo(pos) };
                 let under = if deco.is_some() || en_barra.is_some() { None } else { self.surface_under(pos) };
+                if self.menu_disenos.is_some() && self.puntero_menu_disenos(pos) {
+                    pointer.motion(self, None, &MotionEvent { location: pos, serial, time: event.time_msec() });
+                    pointer.frame(self);
+                    return;
+                }
                 if self.hover.as_ref().map(|(w, z)| (w, *z)) != deco.as_ref().map(|(w, z)| (w, *z)) {
+                    // Entrar en «maximizar» programa el menú de diseños.
+                    if let Some((w, Zona::Maximizar)) = &deco {
+                        let w = w.clone();
+                        self.programar_menu_disenos(&w);
+                    }
                     self.hover = deco;
+                }
+                if !pointer.is_grabbed() {
+                    self.cursor = match (&self.hover, en_barra, under.is_some()) {
+                        (Some((_, Zona::Borde(b))), _, _) => cursor_de_borde(*b),
+                        (_, _, true) => self.cursor_cliente,
+                        _ => CursorIcon::Default,
+                    };
                 }
 
                 pointer.motion(
@@ -144,6 +164,9 @@ impl NexWm {
                 let button_state = event.state();
 
                 let libre = ButtonState::Pressed == button_state && !pointer.is_grabbed();
+                if libre && self.menu_disenos.is_some() && self.clic_menu_disenos(pointer.current_location()) {
+                    return;
+                }
                 if libre && self.lanzador.is_some() {
                     // Con el lanzador abierto, el clic es suyo (fuera del panel lo cierra).
                     self.clic_lanzador(pointer.current_location());
@@ -243,6 +266,19 @@ impl NexWm {
     }
 }
 
+fn cursor_de_borde(b: ResizeEdge) -> CursorIcon {
+    match b {
+        ResizeEdge::TOP_LEFT => CursorIcon::NwResize,
+        ResizeEdge::TOP_RIGHT => CursorIcon::NeResize,
+        ResizeEdge::BOTTOM_LEFT => CursorIcon::SwResize,
+        ResizeEdge::BOTTOM_RIGHT => CursorIcon::SeResize,
+        ResizeEdge::TOP => CursorIcon::NResize,
+        ResizeEdge::BOTTOM => CursorIcon::SResize,
+        ResizeEdge::LEFT => CursorIcon::WResize,
+        _ => CursorIcon::EResize,
+    }
+}
+
 /// Lo que un atajo de teclado pide hacer.
 enum Atajo {
     Acople(Flecha),
@@ -265,6 +301,17 @@ impl NexWm {
             Zona::Maximizar => self.alternar_maximizar(window),
             Zona::Minimizar => self.minimizar(window),
             Zona::Titulo => {
+                // Doble clic en la barra: maximizar o restaurar.
+                let ahora = std::time::Instant::now();
+                let doble = self
+                    .ultimo_clic_titulo
+                    .take()
+                    .is_some_and(|(w, t)| &w == window && ahora - t < std::time::Duration::from_millis(400));
+                if doble {
+                    self.alternar_maximizar(window);
+                    return;
+                }
+                self.ultimo_clic_titulo = Some((window.clone(), ahora));
                 if let Some(initial_window_location) = self.space.element_location(window) {
                     let grab = MoveSurfaceGrab::new(start_data, window.clone(), initial_window_location);
                     pointer.set_grab(self, grab, serial, Focus::Clear);

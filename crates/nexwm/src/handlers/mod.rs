@@ -26,7 +26,18 @@ impl SeatHandler for NexWm {
         &mut self.seat_state
     }
 
-    fn cursor_image(&mut self, _seat: &Seat<Self>, _image: smithay::input::pointer::CursorImageStatus) {}
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: smithay::input::pointer::CursorImageStatus) {
+        use smithay::input::pointer::{CursorIcon, CursorImageStatus};
+        // Cursores con nombre se respetan; las imágenes propias del cliente, por ahora, flecha.
+        self.cursor_cliente = match image {
+            CursorImageStatus::Named(icono) => icono,
+            _ => CursorIcon::Default,
+        };
+        if self.hover.is_none() && self.hover_barra.is_none() && self.lanzador.is_none() {
+            self.cursor = self.cursor_cliente;
+            self.schedule_redraw();
+        }
+    }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let dh = &self.display_handle;

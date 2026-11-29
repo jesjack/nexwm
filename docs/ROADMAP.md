@@ -29,7 +29,7 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [x] Decoraciones de servidor (xdg-decoration) con forma `membrane`: squircle por shader, borde
       `edge`/`edge_active` del tema, sombra teñida con `depth`, título en Geist, botones cerrar/maximizar
       con hover, mover/redimensionar/maximizar desde el marco.
-- [ ] Cursor según la zona (redimensionar, mover) y doble clic en la barra para maximizar.
+- [x] Cursor según la zona (modo anidado; en sesión real falta dibujarlo) y doble clic en la barra para maximizar.
 - [ ] Decoración para apps con CSD (GTK) que no aceptan las de servidor.
 - [ ] Esquinas redondeadas de las ventanas cliente (recorte por shader).
 - [x] Animaciones con resortes NexFluid: abrir (`content`/calm: escala 92→100 % y opacidad),
@@ -43,7 +43,7 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
         ventana acoplada recupera su tamaño bajo el puntero.
   - [x] Super + flechas (también Ctrl + Alt + flechas): ← ½ → ⅓ → ⅔, ↑/↓ cuartos y maximizar,
         flecha contraria restaura.
-  - [ ] Menú de diseños al pasar sobre el botón maximizar (Snap Layouts de Windows 11).
+  - [x] Menú de diseños al pasar sobre el botón maximizar (Snap Layouts de Windows 11).
   - [ ] Redimensionar el borde compartido entre dos ventanas acopladas las ajusta a ambas.
   - [ ] Zonas configurables en `config.toml`.
 

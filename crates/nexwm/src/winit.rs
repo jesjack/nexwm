@@ -104,9 +104,11 @@ pub fn init_winit(
         damage_tracker: OutputDamageTracker::from_output(&output),
         output: output.clone(),
         programa_marco,
-        programa_zona,
+        programa_zona: programa_zona.clone(),
         previa: Previa::default(),
+        cursor: smithay::input::pointer::CursorIcon::Default,
         barra: crate::barra::PintorBarra::new(programa_barra.clone()),
+        disenos: crate::disenos::PintorDisenos::new(programa_barra.clone(), programa_zona.clone()),
         fondo: crate::fondo::Fondo::new(programa_fondo),
         lanzador: crate::lanzador::PintorLanzador::new(programa_barra),
         animando: false,
@@ -167,7 +169,9 @@ struct Pintor {
     programa_marco: GlesPixelProgram,
     programa_zona: GlesPixelProgram,
     previa: Previa,
+    cursor: smithay::input::pointer::CursorIcon,
     barra: crate::barra::PintorBarra,
+    disenos: crate::disenos::PintorDisenos,
     fondo: crate::fondo::Fondo,
     lanzador: crate::lanzador::PintorLanzador,
     /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
@@ -185,6 +189,11 @@ impl Pintor {
         let age = if completo { 0 } else { self.backend.buffer_age().unwrap_or(0) };
 
         let t0 = Instant::now();
+        // El cursor lo dibuja el anfitrión: solo hay que decirle cuál, y solo si cambió.
+        if state.cursor != self.cursor {
+            self.cursor = state.cursor;
+            self.backend.window().set_cursor(self.cursor);
+        }
         let damage = {
             let (renderer, mut framebuffer) = self.backend.bind().unwrap();
             let (mut elementos, animando, fin_primera) = elementos_de_escena(renderer, &self.programa_marco, state, t0);
@@ -193,6 +202,7 @@ impl Pintor {
             if let Some(e) = self.previa.elemento() {
                 elementos.insert(fin_primera, ElementoNex::Ventana(ElementoVentana::Marco(e)));
             }
+            self.disenos.elementos(state, &mut elementos);
             let barra_activa = self.barra.elementos(renderer, state, t0, &mut elementos);
             let lanzador_activo = self.lanzador.elementos(renderer, state, t0, &mut elementos);
             // El fondo, debajo de todo (opaco: el color de borrado ya no se ve).
