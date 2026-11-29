@@ -8,6 +8,7 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [x] Generador desde npm + prueba de contraste WCAG + resorte analítico con pruebas.
 - [x] Compositor smallvil (backend winit, anidado) con fondo del tema.
 - [x] CI en GitHub Actions.
+- [x] Render a demanda (0 % CPU en reposo) y prueba en Android con Termux:X11.
 
 ## Fase 1 — Compositor real
 - [ ] Backend **udev/DRM/KMS + libinput + libseat** para arrancar desde una TTY (sesión propia).
@@ -24,8 +25,11 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Redibujo solo cuando algo cambia (el reloj marca cada minuto, no cada fotograma).
 
 ## Fase 3 — Identidad NexFluid
-- [ ] Decoraciones de servidor (xdg-decoration) con forma `membrane`: squircle por shader, borde
-      `edge`/`edge_active` del tema, sombra teñida con `depth`.
+- [x] Decoraciones de servidor (xdg-decoration) con forma `membrane`: squircle por shader, borde
+      `edge`/`edge_active` del tema, sombra teñida con `depth`, título en Geist, botones cerrar/maximizar
+      con hover, mover/redimensionar/maximizar desde el marco.
+- [ ] Cursor según la zona (redimensionar, mover) y doble clic en la barra para maximizar.
+- [ ] Decoración para apps con CSD (GTK) que no aceptan las de servidor.
 - [ ] Esquinas redondeadas de las ventanas cliente (recorte por shader).
 - [ ] Animaciones con resortes NexFluid: abrir (`content`/calm), mover y redimensionar (`surface`/viscous),
       foco (`indicator`/magnetic). Respetar «movimiento reducido».

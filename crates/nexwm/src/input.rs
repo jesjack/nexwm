@@ -11,7 +11,18 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
-use crate::state::NexWm;
+use smithay::{
+    desktop::Window,
+    input::pointer::{Focus, GrabStartData as PointerGrabStartData},
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+    utils::Serial,
+};
+
+use crate::{
+    decoracion::Zona,
+    grabs::{MoveSurfaceGrab, ResizeSurfaceGrab},
+    state::NexWm,
+};
 
 impl NexWm {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
@@ -43,7 +54,12 @@ impl NexWm {
 
                 let pointer = self.seat.get_pointer().unwrap();
 
-                let under = self.surface_under(pos);
+                // Sobre una decoración ningún cliente tiene el puntero; se guarda para el hover.
+                let deco = if pointer.is_grabbed() { None } else { self.decoracion_bajo(pos) };
+                let under = if deco.is_some() { None } else { self.surface_under(pos) };
+                if self.hover.as_ref().map(|(w, z)| (w, *z)) != deco.as_ref().map(|(w, z)| (w, *z)) {
+                    self.hover = deco;
+                }
 
                 pointer.motion(
                     self,
@@ -66,7 +82,17 @@ impl NexWm {
 
                 let button_state = event.state();
 
-                if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
+                let deco = (ButtonState::Pressed == button_state && !pointer.is_grabbed())
+                    .then(|| self.decoracion_bajo(pointer.current_location()))
+                    .flatten();
+                if let Some((window, zona)) = deco {
+                    self.space.raise_element(&window, true);
+                    keyboard.set_focus(self, Some(window.toplevel().unwrap().wl_surface().clone()), serial);
+                    self.space.elements().for_each(|w| {
+                        w.toplevel().unwrap().send_pending_configure();
+                    });
+                    self.accion_decoracion(&window, zona, button, serial);
+                } else if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
                     if let Some((window, _loc)) = self
                         .space
                         .element_under(pointer.current_location())
@@ -141,6 +167,41 @@ impl NexWm {
                 pointer.frame(self);
             }
             _ => {}
+        }
+    }
+}
+
+impl NexWm {
+    /// Pulsación sobre una decoración: mover, redimensionar, cerrar o maximizar.
+    fn accion_decoracion(&mut self, window: &Window, zona: Zona, button: u32, serial: Serial) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let start_data = PointerGrabStartData {
+            focus: None,
+            button,
+            location: pointer.current_location(),
+        };
+        match zona {
+            Zona::Cerrar => window.toplevel().unwrap().send_close(),
+            Zona::Maximizar => self.alternar_maximizar(window),
+            Zona::Titulo => {
+                if let Some(initial_window_location) = self.space.element_location(window) {
+                    let grab = MoveSurfaceGrab {
+                        start_data,
+                        window: window.clone(),
+                        initial_window_location,
+                    };
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                }
+            }
+            Zona::Borde(edges) => {
+                if let Some(rect) = self.contenido(window) {
+                    let toplevel = window.toplevel().unwrap();
+                    toplevel.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
+                    toplevel.send_pending_configure();
+                    let grab = ResizeSurfaceGrab::start(start_data, window.clone(), edges, rect);
+                    pointer.set_grab(self, grab, serial, Focus::Clear);
+                }
+            }
         }
     }
 }

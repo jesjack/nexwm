@@ -1,4 +1,4 @@
-use std::{ffi::OsString, sync::Arc};
+use std::{cell::RefCell, ffi::OsString, sync::Arc};
 
 use smithay::{
     desktop::{PopupManager, Space, Window, WindowSurfaceType},
@@ -11,18 +11,23 @@ use smithay::{
             Display, DisplayHandle,
         },
     },
-    utils::{Logical, Point},
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+    utils::{Logical, Point, Rectangle},
     wayland::{
         compositor::{CompositorClientState, CompositorState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
-        shell::xdg::XdgShellState,
+        shell::xdg::{decoration::XdgDecorationState, XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
     },
 };
 
-use crate::CalloopData;
+use crate::{
+    decoracion::{self, Zona},
+    estilo::{ALTO_TITULO, BORDE},
+    CalloopData,
+};
 
 pub struct NexWm {
     pub start_time: std::time::Instant,
@@ -35,6 +40,7 @@ pub struct NexWm {
     // Smithay State
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
+    pub xdg_decoration_state: XdgDecorationState,
     pub shm_state: ShmState,
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<NexWm>,
@@ -42,6 +48,9 @@ pub struct NexWm {
     pub popups: PopupManager,
 
     pub seat: Seat<Self>,
+
+    /// Decoración bajo el puntero (para el efecto hover de los botones).
+    pub hover: Option<(Window, crate::decoracion::Zona)>,
 
     /// Despierta al backend para que pinte un fotograma (ver `winit.rs`).
     pub redraw_ping: Option<smithay::reexports::calloop::ping::Ping>,
@@ -62,6 +71,7 @@ impl NexWm {
 
         let compositor_state = CompositorState::new::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
+        let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let mut seat_state = SeatState::new();
@@ -101,12 +111,14 @@ impl NexWm {
 
             compositor_state,
             xdg_shell_state,
+            xdg_decoration_state,
             shm_state,
             output_manager_state,
             seat_state,
             data_device_state,
             popups,
             seat,
+            hover: None,
             redraw_ping: None,
         }
     }
@@ -151,6 +163,59 @@ impl NexWm {
             .unwrap();
 
         socket_name
+    }
+
+    /// Rectángulo del contenido (cliente) de una ventana en el espacio.
+    pub fn contenido(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
+        Some(Rectangle::new(self.space.element_location(window)?, window.geometry().size))
+    }
+
+    /// Decoración bajo `pos`, respetando el apilado: si el cliente de una ventana
+    /// superior tapa el punto, el punto es de ese cliente.
+    pub fn decoracion_bajo(&self, pos: Point<f64, Logical>) -> Option<(Window, Zona)> {
+        for window in self.space.elements().rev() {
+            let Some(contenido) = self.contenido(window) else { continue };
+            if contenido.to_f64().contains(pos) {
+                return None;
+            }
+            if decoracion::tiene_marco(window) {
+                if let Some(z) = decoracion::zona(contenido, pos, decoracion::esta_maximizada(window)) {
+                    return Some((window.clone(), z));
+                }
+            }
+        }
+        None
+    }
+
+    /// Maximiza o restaura, recordando dónde estaba la ventana.
+    pub fn alternar_maximizar(&mut self, window: &Window) {
+        let Some(toplevel) = window.toplevel() else { return };
+        let Some(salida) = self.space.outputs().next().and_then(|o| self.space.output_geometry(o)) else { return };
+        window.user_data().insert_if_missing(|| RefCell::new(None::<Rectangle<i32, Logical>>));
+        let previo = window.user_data().get::<RefCell<Option<Rectangle<i32, Logical>>>>().unwrap();
+
+        if decoracion::esta_maximizada(window) {
+            let r = previo.borrow_mut().take().unwrap_or_else(|| {
+                Rectangle::new((salida.loc.x + 48, salida.loc.y + 48 + ALTO_TITULO).into(), (640, 420).into())
+            });
+            toplevel.with_pending_state(|s| {
+                s.states.unset(xdg_toplevel::State::Maximized);
+                s.size = Some(r.size);
+            });
+            self.space.map_element(window.clone(), r.loc, true);
+        } else {
+            *previo.borrow_mut() = self.contenido(window);
+            let (b, t) = if decoracion::tiene_marco(window) { (BORDE, ALTO_TITULO) } else { (0, 0) };
+            let loc = (salida.loc.x + b, salida.loc.y + b + t);
+            let tam = (salida.size.w - 2 * b, salida.size.h - 2 * b - t);
+            toplevel.with_pending_state(|s| {
+                s.states.set(xdg_toplevel::State::Maximized);
+                s.size = Some(tam.into());
+            });
+            self.space.map_element(window.clone(), loc, true);
+        }
+        toplevel.send_pending_configure();
+        self.schedule_redraw();
     }
 
     pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {

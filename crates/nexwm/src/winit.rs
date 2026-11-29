@@ -12,7 +12,9 @@ use std::{
 use smithay::{
     backend::{
         renderer::{
-            damage::OutputDamageTracker, element::surface::WaylandSurfaceRenderElement, gles::GlesRenderer,
+            damage::OutputDamageTracker,
+            element::AsRenderElements,
+            gles::{GlesPixelProgram, GlesRenderer},
         },
         winit::{self, WinitEvent, WinitGraphicsBackend},
     },
@@ -26,10 +28,13 @@ use smithay::{
         dpi::{LogicalSize, PhysicalPosition},
         window::Window as WinitWindow,
     },
-    utils::Transform,
+    utils::{Scale, Transform},
 };
 
-use crate::{CalloopData, NexWm};
+use crate::{
+    decoracion::{self, ElementoNex},
+    CalloopData, NexWm,
+};
 
 /// Tope de fotogramas: aunque un cliente haga commit más rápido, no pasamos de ~60 Hz.
 const FRAME: Duration = Duration::from_micros(16_667);
@@ -86,10 +91,13 @@ pub fn init_winit(
     // de 16,7 ms (un único temporizador a la vez). Se pinta directamente desde el
     // bucle de calloop: `request_redraw()` de winit en X11 se queda en cola hasta
     // que llega otro evento de X, y los clientes no se verían hasta mover el ratón.
+    let mut backend = backend;
+    let programa_marco = decoracion::compilar(backend.renderer());
     let pintor = Rc::new(RefCell::new(Pintor {
         backend,
         damage_tracker: OutputDamageTracker::from_output(&output),
         output: output.clone(),
+        programa_marco,
         last_frame: Instant::now() - FRAME,
         timer_armed: false,
     }));
@@ -142,6 +150,7 @@ struct Pintor {
     backend: WinitGraphicsBackend<GlesRenderer>,
     damage_tracker: OutputDamageTracker,
     output: Output,
+    programa_marco: GlesPixelProgram,
     last_frame: Instant,
     timer_armed: bool,
 }
@@ -155,19 +164,17 @@ impl Pintor {
 
         let damage = {
             let (renderer, mut framebuffer) = self.backend.bind().unwrap();
-            smithay::desktop::space::render_output::<_, WaylandSurfaceRenderElement<GlesRenderer>, _, _>(
-                &self.output,
-                renderer,
-                &mut framebuffer,
-                1.0,
-                age,
-                [&state.space],
-                &[],
-                &mut self.damage_tracker,
-                nexfluid_tokens::ThemeId::EditorialDark.theme().bg.to_array(),
-            )
-            .ok()
-            .and_then(|r| r.damage.cloned())
+            let elementos = elementos_de_escena(renderer, &self.programa_marco, state);
+            self.damage_tracker
+                .render_output(
+                    renderer,
+                    &mut framebuffer,
+                    age,
+                    &elementos,
+                    crate::estilo::tema().bg.to_array(),
+                )
+                .ok()
+                .and_then(|r| r.damage.cloned())
         };
         tracing::debug!(age, ventanas = state.space.elements().count(), dano = ?damage.as_ref().map(|d| d.len()), "fotograma");
         // Sin daño no hay intercambio de buffers: nada viaja al servidor X.
@@ -186,4 +193,22 @@ impl Pintor {
         state.popups.cleanup();
         let _ = data.display_handle.flush_clients();
     }
+}
+
+/// Elementos de la escena de arriba abajo: por cada ventana, su cliente (con
+/// popups), su título y su marco; después las ventanas que tiene debajo.
+fn elementos_de_escena(renderer: &mut GlesRenderer, programa: &GlesPixelProgram, state: &NexWm) -> Vec<ElementoNex> {
+    let foco = state.seat.get_keyboard().and_then(|k| k.current_focus());
+    let mut salida = Vec::new();
+    for window in state.space.elements().rev() {
+        let Some(contenido) = state.contenido(window) else { continue };
+        let origen = (contenido.loc - window.geometry().loc).to_physical_precise_round(1.0);
+        salida.extend(window.render_elements::<ElementoNex>(renderer, origen, Scale::from(1.0), 1.0));
+        if decoracion::tiene_marco(window) {
+            let enfocada = foco.as_ref().is_some_and(|f| window.toplevel().is_some_and(|t| t.wl_surface() == f));
+            let hover = state.hover.as_ref().filter(|(w, _)| w == window).map(|(_, z)| *z);
+            decoracion::elementos(renderer, programa, window, contenido, enfocada, hover, &mut salida);
+        }
+    }
+    salida
 }

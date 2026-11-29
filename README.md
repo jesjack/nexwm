@@ -6,8 +6,10 @@ Gestor de ventanas (compositor **Wayland**) para Linux con el lenguaje de diseñ
 por resortes físicos, no por curvas de tiempo.
 Ventanas flotantes normales y barra propia NexFluid. Pensado para ir fluido en equipos modestos.
 
-> Estado: **esqueleto**. Abre ventanas, las mueve y redimensiona, y pinta el
-> fondo con el tema `editorial-dark`. Todo lo demás está en [docs/ROADMAP.md](docs/ROADMAP.md).
+> Estado: **temprano**. Corre anidado (dentro de otra sesión o en Termux:X11), con
+> decoraciones NexFluid: barra con esquinas superelípticas, borde de acento con el foco,
+> sombra teñida, título en Geist y botones cerrar/maximizar. Lo pendiente está en
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Principio: la optimización es un requisito
 
@@ -80,4 +82,5 @@ Renderiza por CPU (llvmpipe), así que sirve también como prueba de equipo sin 
 
 ## Licencia
 
-MIT. `crates/nexwm` parte de *smallvil* (Smithay, MIT).
+MIT. `crates/nexwm` parte de *smallvil* (Smithay, MIT). La fuente Geist
+(`crates/nexwm/assets/fonts`) es de The Geist Project Authors, bajo SIL OFL 1.1.

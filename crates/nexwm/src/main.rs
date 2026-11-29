@@ -2,6 +2,8 @@
 
 mod handlers;
 
+mod decoracion;
+mod estilo;
 mod grabs;
 mod input;
 mod state;

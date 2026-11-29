@@ -1,12 +1,15 @@
 use smithay::{
-    delegate_xdg_shell,
+    delegate_xdg_decoration, delegate_xdg_shell,
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, PopupManager, Space, Window},
     input::{
         pointer::{Focus, GrabStartData as PointerGrabStartData},
         Seat,
     },
     reexports::{
-        wayland_protocols::xdg::shell::server::xdg_toplevel,
+        wayland_protocols::xdg::{
+            decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as ModoDecoracion,
+            shell::server::xdg_toplevel,
+        },
         wayland_server::{
             protocol::{wl_seat, wl_surface::WlSurface},
             Resource,
@@ -16,13 +19,14 @@ use smithay::{
     wayland::{
         compositor::with_states,
         shell::xdg::{
-            PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+            decoration::XdgDecorationHandler, PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
         },
     },
 };
 
 use crate::{
+    estilo::{ALTO_TITULO, BORDE},
     grabs::{MoveSurfaceGrab, ResizeSurfaceGrab},
     NexWm,
 };
@@ -33,8 +37,13 @@ impl XdgShellHandler for NexWm {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        // Pedir decoraciones de servidor desde el primer configure.
+        surface.with_pending_state(|s| s.decoration_mode = Some(ModoDecoracion::ServerSide));
         let window = Window::new_wayland_window(surface);
-        self.space.map_element(window, (0, 0), false);
+        // Cascada: cada ventana nueva un poco más abajo y a la derecha, con su barra visible.
+        let n = self.space.elements().count() as i32 % 8;
+        let loc = (BORDE + 32 + 36 * n, BORDE + ALTO_TITULO + 32 + 36 * n);
+        self.space.map_element(window, loc, true);
         self.schedule_redraw();
     }
 
@@ -123,6 +132,22 @@ impl XdgShellHandler for NexWm {
         }
     }
 
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(w) = self.ventana_de(surface.wl_surface()) {
+            if !crate::decoracion::esta_maximizada(&w) {
+                self.alternar_maximizar(&w);
+            }
+        }
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if let Some(w) = self.ventana_de(surface.wl_surface()) {
+            if crate::decoracion::esta_maximizada(&w) {
+                self.alternar_maximizar(&w);
+            }
+        }
+    }
+
     fn grab(&mut self, _surface: PopupSurface, _seat: wl_seat::WlSeat, _serial: Serial) {
         // TODO popup grabs
     }
@@ -130,6 +155,37 @@ impl XdgShellHandler for NexWm {
 
 // Xdg Shell
 delegate_xdg_shell!(NexWm);
+
+impl NexWm {
+    pub fn ventana_de(&self, surface: &WlSurface) -> Option<Window> {
+        self.space
+            .elements()
+            .find(|w| w.toplevel().is_some_and(|t| t.wl_surface() == surface))
+            .cloned()
+    }
+}
+
+// Decoraciones: NexWM siempre las dibuja él (lenguaje NexFluid uniforme).
+impl XdgDecorationHandler for NexWm {
+    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
+        forzar_servidor(&toplevel);
+    }
+    fn request_mode(&mut self, toplevel: ToplevelSurface, _mode: ModoDecoracion) {
+        forzar_servidor(&toplevel);
+    }
+    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
+        forzar_servidor(&toplevel);
+    }
+}
+
+fn forzar_servidor(toplevel: &ToplevelSurface) {
+    toplevel.with_pending_state(|s| s.decoration_mode = Some(ModoDecoracion::ServerSide));
+    if toplevel.is_initial_configure_sent() {
+        toplevel.send_pending_configure();
+    }
+}
+
+delegate_xdg_decoration!(NexWm);
 
 fn check_grab(
     seat: &Seat<NexWm>,
