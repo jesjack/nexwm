@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-Cada fase deja algo usable. El orden prioriza que sea **usable a diario** antes que vistoso.
+Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usable. El orden prioriza que sea **usable a diario** antes que vistoso.
 
 ## Fase 0 — Esqueleto ✅
 - [x] Workspace Cargo, perfil release optimizado.
@@ -17,25 +17,38 @@ Cada fase deja algo usable. El orden prioriza que sea **usable a diario** antes 
 - [ ] Escritorios virtuales.
 - [ ] Xwayland (apps X11).
 
-## Fase 2 — Identidad NexFluid
+## Fase 2 — Barra NexFluid propia
+- [ ] Cliente `layer-shell` en Rust (crate `nexbar`), con los tokens y resortes de `nexfluid-tokens`.
+- [ ] Ventanas abiertas (indicador líquido en la activa), escritorios, reloj, bandeja (StatusNotifierItem),
+      volumen, red y batería.
+- [ ] Redibujo solo cuando algo cambia (el reloj marca cada minuto, no cada fotograma).
+
+## Fase 3 — Identidad NexFluid
 - [ ] Decoraciones de servidor (xdg-decoration) con forma `membrane`: squircle por shader, borde
       `edge`/`edge_active` del tema, sombra teñida con `depth`.
 - [ ] Esquinas redondeadas de las ventanas cliente (recorte por shader).
 - [ ] Animaciones con resortes NexFluid: abrir (`content`/calm), mover y redimensionar (`surface`/viscous),
       foco (`indicator`/magnetic). Respetar «movimiento reducido».
-- [ ] Separación entre ventanas `gap` de la dirección.
-- [ ] Modo de mosaico (tiling) opcional además de flotante.
+- [ ] Acoplar a media pantalla / maximizar (Super + ←/→/↑), con animación de resorte.
 
-## Fase 3 — Shell
+## Fase 4 — Shell
 - [ ] Protocolos `wlr-layer-shell`, `ext-session-lock`, `wlr-screencopy`, `xdg-activation`,
       `foreign-toplevel` para que funcionen barras, bloqueadores y capturas existentes.
-- [ ] Barra y lanzador propios con NexFluid. Opción a evaluar: cliente layer-shell en Rust
-      (mismo crate de tokens) para mantener el consumo mínimo.
+- [ ] Lanzador de apps NexFluid (cliente layer-shell, mismo crate de tokens).
 - [ ] Exportar el tema a GTK4/libadwaita y Qt para que las apps combinen.
 
-## Fase 4 — Distribución
+## Fase 5 — Distribución
 - [ ] Archivo de sesión `nexwm.desktop` para GDM/SDDM/greetd.
 - [ ] Paquetes: AUR, `.deb`, `.rpm`, Nix.
+
+## Hardware objetivo
+Debe ir fluido **sin hardware gamer**. Equipos de prueba: la PC de jesjack, la de Chris y,
+para compilar, un teléfono (Termux).
+
+- Piso de GPU: **OpenGL ES 2.0** (cualquier iGPU Intel/AMD de ~2012 en adelante). Sin Vulkan obligatorio.
+- Sin GPU usable (VM, driver roto): renderizador **pixman** por CPU, con efectos reducidos automáticamente.
+- Efectos con coste (sombra difusa, desenfoque) escalables y desactivables; «movimiento reducido» respetado.
+- [ ] Builds verificados en CI para Ubuntu/Debian, Fedora y Arch (hoy solo Ubuntu).
 
 ## Presupuestos de rendimiento (a medir desde la fase 1)
 | Métrica | Objetivo |
@@ -43,4 +56,5 @@ Cada fase deja algo usable. El orden prioriza que sea **usable a diario** antes 
 | CPU en reposo | ~0 % (ningún fotograma sin daño) |
 | RAM del compositor | < 60 MB con 10 ventanas |
 | Latencia de entrada → fotograma | ≤ 1 fotograma |
-| Fotogramas perdidos durante animación | 0 a 60 Hz en iGPU |
+| Fotogramas perdidos durante animación | 0 a 60 Hz en iGPU básica |
+| Con pixman (sin GPU) | usable a 1080p, animaciones simplificadas |

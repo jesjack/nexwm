@@ -4,6 +4,7 @@ Gestor de ventanas (compositor **Wayland**) para Linux con el lenguaje de diseñ
 [NexFluidUI](https://github.com/gibran564/nexfluid): temas *Editorial*, *Pulse*,
 *Monochrome Ink* y *Chromatic Fluid*, membranas con esquinas squircle y movimiento
 por resortes físicos, no por curvas de tiempo.
+Ventanas flotantes normales y barra propia NexFluid. Pensado para ir fluido en equipos modestos.
 
 > Estado: **esqueleto**. Abre ventanas, las mueve y redimensiona, y pinta el
 > fondo con el tema `editorial-dark`. Todo lo demás está en [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -22,6 +23,7 @@ Un WM corre siempre, así que cada milisegundo cuenta:
   JSON/CSS al arrancar.
 - **Decoraciones del lado del servidor dibujadas con shaders** (GLES2), no con texturas
   rasterizadas por CPU.
+- **Equipos modestos**: piso OpenGL ES 2.0 y respaldo por CPU (pixman) si no hay GPU usable.
 - Release con `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`.
 
 ## Estructura

@@ -24,6 +24,16 @@ NexFluid es web (CSS + React). Un compositor no puede usar el DOM, así que se t
 | `DIRECTIONS` (`edge`, `glow`, `gap`…) | grosor de borde, brillo de foco, separación de ventanas |
 | `DENSITY` | altura de la barra de título |
 
+## Renderizado según el equipo
+```
+¿EGL + GLES2 disponible? ── sí ──► GlesRenderer: shaders de squircle, sombra, resortes completos
+        │
+        no
+        ▼
+PixmanRenderer (CPU): rectángulos y esquinas simples, sin sombra difusa
+```
+La elección se hace al arrancar y se puede forzar con `NEXWM_RENDERER=gles|pixman`.
+
 ## Bucle de fotogramas (objetivo)
 ```
 evento (entrada / commit de cliente / resorte activo)
