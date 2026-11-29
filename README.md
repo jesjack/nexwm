@@ -1,0 +1,69 @@
+# NexWM
+
+Gestor de ventanas (compositor **Wayland**) para Linux con el lenguaje de diseño
+[NexFluidUI](https://github.com/gibran564/nexfluid): temas *Editorial*, *Pulse*,
+*Monochrome Ink* y *Chromatic Fluid*, membranas con esquinas squircle y movimiento
+por resortes físicos, no por curvas de tiempo.
+
+> Estado: **esqueleto**. Abre ventanas, las mueve y redimensiona, y pinta el
+> fondo con el tema `editorial-dark`. Todo lo demás está en [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Principio: la optimización es un requisito
+
+Un WM corre siempre, así que cada milisegundo cuenta:
+
+- **Rust nativo + [Smithay](https://github.com/Smithay/smithay)**, sin runtime JS ni GC.
+- **Damage tracking**: solo se repinta lo que cambió. Si no cambia nada, no se renderiza
+  ningún fotograma y la CPU/GPU queda en reposo.
+- **Animación dirigida por eventos**: se piden fotogramas solo mientras un resorte no se ha
+  asentado. El resorte es analítico ([`spring.rs`](crates/nexfluid-tokens/src/spring.rs)),
+  así que un fotograma perdido no cambia la trayectoria.
+- **Tokens en tiempo de compilación**: los colores, formas y presets son `const`, no se parsea
+  JSON/CSS al arrancar.
+- **Decoraciones del lado del servidor dibujadas con shaders** (GLES2), no con texturas
+  rasterizadas por CPU.
+- Release con `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`.
+
+## Estructura
+
+```
+crates/nexfluid-tokens   tokens NexFluid como constantes Rust + resorte analítico (sin dependencias)
+crates/nexwm             el compositor (basado en smallvil de Smithay 0.7)
+tools/gen-tokens.mjs     genera generated.rs desde los paquetes npm @nexfluid/foundation y @nexfluid/core
+docs/                    arquitectura y hoja de ruta
+```
+
+Los tokens **no se copian a mano**: `tools/gen-tokens.mjs` los lee de npm. Para actualizar
+NexFluid, sube la versión en `tools/package.json` y ejecuta:
+
+```sh
+cd tools && npm ci && npm run tokens
+```
+
+El CI falla si `generated.rs` no coincide con lo que generan los paquetes.
+
+## Compilar y probar
+
+Dependencias (Debian/Ubuntu):
+
+```sh
+sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev \
+  libegl1-mesa-dev libgles2-mesa-dev libudev-dev libinput-dev libgbm-dev \
+  libseat-dev libdrm-dev foot
+```
+
+Fedora: `wayland-devel libxkbcommon-devel mesa-libEGL-devel mesa-libgbm-devel systemd-devel libinput-devel libseat-devel libdrm-devel`.
+Arch: `wayland libxkbcommon mesa libinput seatd libdrm`.
+
+```sh
+cargo run -p nexwm                 # se abre en una ventana dentro de tu sesión actual (X11 o Wayland)
+cargo run -p nexwm -- -c alacritty # lanzar otro cliente
+cargo test --workspace
+```
+
+Desde otra terminal puedes abrir apps dentro de NexWM con `WAYLAND_DISPLAY=wayland-1 <app>`
+(el nombre del socket sale en el log).
+
+## Licencia
+
+MIT. `crates/nexwm` parte de *smallvil* (Smithay, MIT).

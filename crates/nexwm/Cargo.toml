@@ -1,0 +1,16 @@
+[package]
+name = "nexwm"
+description = "Compositor Wayland con el lenguaje de diseño NexFluid"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+nexfluid-tokens = { path = "../nexfluid-tokens" }
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
+bitflags = "2.2.1"
+
+[dependencies.smithay]
+version = "0.7.0"
+default-features = false
+features = ["backend_winit", "wayland_frontend", "desktop"]

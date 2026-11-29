@@ -1,0 +1,8 @@
+[package]
+name = "nexfluid-tokens"
+description = "Tokens de diseño NexFluid (temas, formas, movimiento) como constantes Rust, y el resorte analítico de @nexfluid/core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
