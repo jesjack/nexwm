@@ -17,6 +17,7 @@ use smithay::{
         renderer::{
             element::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                utils::RescaleRenderElement,
                 surface::WaylandSurfaceRenderElement,
                 Kind,
             },
@@ -35,10 +36,29 @@ use smithay::{
 use crate::{estilo::*, grabs::resize_grab::ResizeEdge};
 
 smithay::backend::renderer::element::render_elements! {
-    pub ElementoNex<=GlesRenderer>;
+    /// Lo que compone una ventana: su cliente (con popups), el marco y el título.
+    pub ElementoVentana<=GlesRenderer>;
     Superficie=WaylandSurfaceRenderElement<GlesRenderer>,
     Marco=PixelShaderElement,
     Texto=MemoryRenderBufferRenderElement<GlesRenderer>,
+}
+
+smithay::backend::renderer::element::render_elements! {
+    /// Elemento de la escena: una pieza de ventana tal cual o escalada (al aparecer).
+    pub ElementoNex<=GlesRenderer>;
+    Ventana=ElementoVentana,
+    Escalado=RescaleRenderElement<ElementoVentana>,
+}
+
+/// Estado visual continuo de una ventana (salida de sus animaciones).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Visual {
+    /// 0 = sin foco, 1 = con foco.
+    pub foco: f32,
+    /// Hover de los botones; puede pasar de 1 por el rebote elástico.
+    pub hover_cerrar: f32,
+    pub hover_max: f32,
+    pub opacidad: f32,
 }
 
 /// Parte de la decoración bajo el puntero.
@@ -158,6 +178,7 @@ uniform vec4 u_icono;
 uniform vec4 u_hover;
 uniform vec4 u_peligro;
 uniform vec4 u_icono_peligro;
+uniform float u_opacidad;
 
 // Distancia aproximada a la membrana: esquinas superiores superelípticas, inferiores rectas.
 float membrana(vec2 p, float rad) {
@@ -179,7 +200,10 @@ float segmento(vec2 p, vec2 a, vec2 b) {
 vec4 sobre(vec4 arriba, vec4 abajo) { return arriba + abajo * (1.0 - arriba.a); }
 
 vec4 boton(vec2 p, vec4 b, bool cerrar) {
-    float fondo = clamp(0.5 - (length(p - b.xy) - b.z), 0.0, 1.0) * b.w;
+    // b.w es el hover animado (resorte elástico): el círculo crece con el rebote.
+    float h = clamp(b.w, 0.0, 1.0);
+    float radio = b.z * (0.78 + 0.22 * b.w);
+    float fondo = clamp(0.5 - (length(p - b.xy) - radio), 0.0, 1.0) * h;
     vec4 c = (cerrar ? u_peligro : u_hover) * fondo;
     float k = b.z * 0.34;
     float di;
@@ -191,7 +215,7 @@ vec4 boton(vec2 p, vec4 b, bool cerrar) {
         di = abs(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
     }
     float trazo = clamp(1.15 - di, 0.0, 1.0);
-    vec4 icono = (cerrar && b.w > 0.5) ? u_icono_peligro : u_icono;
+    vec4 icono = cerrar ? mix(u_icono, u_icono_peligro, h) : u_icono;
     return sobre(icono * trazo, c);
 }
 
@@ -214,11 +238,11 @@ void main() {
         }
         color = sobre(m * cobertura, color);
     }
-    gl_FragColor = color * alpha;
+    gl_FragColor = color * alpha * u_opacidad;
 }
 "#;
 
-const UNIFORMES: [(&str, UniformType); 17] = [
+const UNIFORMES: [(&str, UniformType); 18] = [
     ("u_origen", UniformType::_2f),
     ("u_marco", UniformType::_4f),
     ("u_radio", UniformType::_1f),
@@ -236,6 +260,7 @@ const UNIFORMES: [(&str, UniformType); 17] = [
     ("u_hover", UniformType::_4f),
     ("u_peligro", UniformType::_4f),
     ("u_icono_peligro", UniformType::_4f),
+    ("u_opacidad", UniformType::_1f),
 ];
 
 pub fn compilar(renderer: &mut GlesRenderer) -> GlesPixelProgram {
@@ -333,8 +358,7 @@ fn titulo(window: &Window) -> String {
 #[derive(Clone, Copy, PartialEq)]
 struct Estado {
     contenido: Rectangle<i32, Logical>,
-    enfocada: bool,
-    hover: Option<Zona>,
+    visual: Visual,
     maximizada: bool,
 }
 
@@ -352,19 +376,20 @@ pub fn elementos(
     programa: &GlesPixelProgram,
     window: &Window,
     contenido: Rectangle<i32, Logical>,
-    enfocada: bool,
-    hover: Option<Zona>,
-    salida: &mut Vec<ElementoNex>,
+    visual: Visual,
+    salida: &mut Vec<ElementoVentana>,
 ) {
     window.user_data().insert_if_missing(|| RefCell::new(Decoracion::default()));
     let mut deco = window.user_data().get::<RefCell<Decoracion>>().unwrap().borrow_mut();
     let maximizada = esta_maximizada(window);
     let estado = Estado {
         contenido,
-        enfocada,
-        hover,
+        visual,
         maximizada,
     };
+    // El texto cambia de color a mitad de la transición: así se rasteriza dos veces, no en cada fotograma.
+    let enfocada = visual.foco >= 0.5;
+    let f = visual.foco.clamp(0.0, 1.0);
     let m = marco(contenido);
     let t = tema();
 
@@ -387,8 +412,16 @@ pub fn elementos(
             (m.loc.x + BORDE + PAD_X) as f64,
             (m.loc.y + BORDE + (ALTO_TITULO - alto) / 2) as f64,
         );
-        if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, pos, buf, None, None, None, Kind::Unspecified) {
-            salida.push(ElementoNex::Texto(e));
+        if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            pos,
+            buf,
+            Some(visual.opacidad),
+            None,
+            None,
+            Kind::Unspecified,
+        ) {
+            salida.push(ElementoVentana::Texto(e));
         }
     }
 
@@ -414,28 +447,28 @@ pub fn elementos(
         let local = |p: Point<f64, Logical>| [(p.x - ax0 as f64) as f32, (p.y - ay0 as f64) as f32];
         let [c_cerrar, c_max] = centros_botones(m);
         let r = BOTON as f32 / 2.0;
-        let hover_de = |z: Zona| if hover == Some(z) { 1.0f32 } else { 0.0 };
         let [cx, cy] = local(c_cerrar);
         let [mx, my] = local(c_max);
-        let fuerza_sombra = if maximizada { 0.0 } else if enfocada { 1.0 } else { 0.55 };
+        let fuerza_sombra = if maximizada { 0.0 } else { mezcla(0.55, 1.0, f) };
 
         let comunes = vec![
             Uniform::new("u_marco", [SOMBRA as f32, SOMBRA as f32, m.size.w as f32, m.size.h as f32]),
             Uniform::new("u_radio", if maximizada { 0.0 } else { radio() }),
             Uniform::new("u_exp", exponente_esquina()),
             Uniform::new("u_titulo", (SOMBRA + BORDE + ALTO_TITULO) as f32),
-            Uniform::new("u_trazo", trazo(enfocada)),
-            Uniform::new("u_barra", pm(if enfocada { t.surface_raised } else { t.surface })),
-            Uniform::new("u_linea", pm(if enfocada { t.accent } else { t.border })),
+            Uniform::new("u_trazo", mezcla(trazo(false), trazo(true), f)),
+            Uniform::new("u_barra", pm(mezclar(t.surface, t.surface_raised, f))),
+            Uniform::new("u_linea", pm(mezclar(t.border, t.accent, f))),
             Uniform::new("u_sombra", pm_alfa(t.depth, fuerza_sombra)),
             Uniform::new("u_difuso", SOMBRA as f32),
             Uniform::new("u_sombra_y", sombra_y as f32),
-            Uniform::new("u_cerrar", [cx, cy, r, hover_de(Zona::Cerrar)]),
-            Uniform::new("u_max", [mx, my, r, hover_de(Zona::Maximizar)]),
-            Uniform::new("u_icono", pm(if enfocada { t.fg_muted } else { t.fg_subtle })),
+            Uniform::new("u_cerrar", [cx, cy, r, visual.hover_cerrar]),
+            Uniform::new("u_max", [mx, my, r, visual.hover_max]),
+            Uniform::new("u_icono", pm(mezclar(t.fg_subtle, t.fg_muted, f))),
             Uniform::new("u_hover", pm(t.surface_sunken)),
             Uniform::new("u_peligro", pm(t.danger)),
             Uniform::new("u_icono_peligro", pm(t.surface)),
+            Uniform::new("u_opacidad", visual.opacidad),
         ];
 
         if deco.piezas.is_empty() {
@@ -453,5 +486,14 @@ pub fn elementos(
         deco.estado = Some(estado);
     }
 
-    salida.extend(deco.piezas.iter().cloned().map(ElementoNex::Marco));
+    salida.extend(deco.piezas.iter().cloned().map(ElementoVentana::Marco));
+}
+
+fn mezcla(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// Interpolación de colores sRGB (suficiente para transiciones breves entre roles vecinos).
+fn mezclar(a: nexfluid_tokens::Rgba, b: nexfluid_tokens::Rgba, t: f32) -> nexfluid_tokens::Rgba {
+    nexfluid_tokens::Rgba::new(mezcla(a.r, b.r, t), mezcla(a.g, b.g, t), mezcla(a.b, b.b, t), mezcla(a.a, b.a, t))
 }

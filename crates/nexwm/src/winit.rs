@@ -13,7 +13,7 @@ use smithay::{
     backend::{
         renderer::{
             damage::OutputDamageTracker,
-            element::AsRenderElements,
+            element::{utils::RescaleRenderElement, AsRenderElements},
             gles::{GlesPixelProgram, GlesRenderer},
         },
         winit::{self, WinitEvent, WinitGraphicsBackend},
@@ -32,7 +32,8 @@ use smithay::{
 };
 
 use crate::{
-    decoracion::{self, ElementoNex},
+    animacion::AnimVentana,
+    decoracion::{self, ElementoNex, ElementoVentana, Visual, Zona},
     CalloopData, NexWm,
 };
 
@@ -98,6 +99,7 @@ pub fn init_winit(
         damage_tracker: OutputDamageTracker::from_output(&output),
         output: output.clone(),
         programa_marco,
+        animando: false,
         last_frame: Instant::now() - FRAME,
         timer_armed: false,
     }));
@@ -153,6 +155,8 @@ struct Pintor {
     damage_tracker: OutputDamageTracker,
     output: Output,
     programa_marco: GlesPixelProgram,
+    /// Algún resorte sigue moviéndose: tras este fotograma hace falta otro.
+    animando: bool,
     last_frame: Instant,
     timer_armed: bool,
 }
@@ -168,7 +172,8 @@ impl Pintor {
         let t0 = Instant::now();
         let damage = {
             let (renderer, mut framebuffer) = self.backend.bind().unwrap();
-            let elementos = elementos_de_escena(renderer, &self.programa_marco, state);
+            let (elementos, animando) = elementos_de_escena(renderer, &self.programa_marco, state, t0);
+            self.animando = animando;
             self.damage_tracker
                 .render_output(
                     renderer,
@@ -203,24 +208,74 @@ impl Pintor {
 
         state.space.refresh();
         state.popups.cleanup();
+        if self.animando {
+            state.schedule_redraw();
+        }
         let _ = data.display_handle.flush_clients();
     }
 }
 
 /// Elementos de la escena de arriba abajo: por cada ventana, su cliente (con
 /// popups), su título y su marco; después las ventanas que tiene debajo.
-fn elementos_de_escena(renderer: &mut GlesRenderer, programa: &GlesPixelProgram, state: &NexWm) -> Vec<ElementoNex> {
+///
+/// Avanza también las animaciones; devuelve `true` si alguna sigue en marcha
+/// (entonces hay que pedir otro fotograma).
+fn elementos_de_escena(
+    renderer: &mut GlesRenderer,
+    programa: &GlesPixelProgram,
+    state: &NexWm,
+    ahora: Instant,
+) -> (Vec<ElementoNex>, bool) {
     let foco = state.seat.get_keyboard().and_then(|k| k.current_focus());
     let mut salida = Vec::new();
+    let mut animando = false;
     for window in state.space.elements().rev() {
         let Some(contenido) = state.contenido(window) else { continue };
         let origen = (contenido.loc - window.geometry().loc).to_physical_precise_round(1.0);
-        salida.extend(window.render_elements::<ElementoNex>(renderer, origen, Scale::from(1.0), 1.0));
+
+        let mut piezas: Vec<ElementoVentana> = window.render_elements(renderer, origen, Scale::from(1.0), 1.0);
+        if piezas.is_empty() {
+            // Aún sin búfer: no hay nada que mostrar ni animar todavía.
+            continue;
+        }
+
+        // ---- animaciones de esta ventana (se crean con su primer fotograma visible)
+        window.user_data().insert_if_missing(|| RefCell::new(AnimVentana::new(ahora)));
+        let mut anim = window.user_data().get::<RefCell<AnimVentana>>().unwrap().borrow_mut();
+        let enfocada = foco.as_ref().is_some_and(|f| window.toplevel().is_some_and(|t| t.wl_surface() == f));
+        let hover = state.hover.as_ref().filter(|(w, _)| w == window).map(|(_, z)| *z);
+        anim.foco.ir_a(if enfocada { 1.0 } else { 0.0 }, ahora);
+        anim.hover_cerrar.ir_a(if hover == Some(Zona::Cerrar) { 1.0 } else { 0.0 }, ahora);
+        anim.hover_max.ir_a(if hover == Some(Zona::Maximizar) { 1.0 } else { 0.0 }, ahora);
+        animando |= anim.avanzar(ahora);
+
+        let opacidad = anim.aparicion.unidad();
+        if opacidad < 1.0 {
+            // Las superficies ya se generaron opacas: se regeneran con la opacidad de la aparición.
+            piezas = window.render_elements(renderer, origen, Scale::from(1.0), opacidad);
+        }
         if decoracion::tiene_marco(window) {
-            let enfocada = foco.as_ref().is_some_and(|f| window.toplevel().is_some_and(|t| t.wl_surface() == f));
-            let hover = state.hover.as_ref().filter(|(w, _)| w == window).map(|(_, z)| *z);
-            decoracion::elementos(renderer, programa, window, contenido, enfocada, hover, &mut salida);
+            let visual = Visual {
+                foco: anim.foco.valor(),
+                hover_cerrar: anim.hover_cerrar.valor(),
+                hover_max: anim.hover_max.valor(),
+                opacidad,
+            };
+            decoracion::elementos(renderer, programa, window, contenido, visual, &mut piezas);
+        }
+
+        // Aparición: de 92 % a 100 % desde el centro de la ventana.
+        let escala = 0.92 + 0.08 * anim.aparicion.valor() as f64;
+        if escala < 0.9999 {
+            let centro = (contenido.loc + contenido.size.downscale(2).to_point()).to_physical(1);
+            salida.extend(
+                piezas
+                    .into_iter()
+                    .map(|e| ElementoNex::Escalado(RescaleRenderElement::from_element(e, centro, escala))),
+            );
+        } else {
+            salida.extend(piezas.into_iter().map(ElementoNex::Ventana));
         }
     }
-    salida
+    (salida, animando)
 }

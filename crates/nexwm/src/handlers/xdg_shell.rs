@@ -39,11 +39,17 @@ impl XdgShellHandler for NexWm {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Pedir decoraciones de servidor desde el primer configure.
         surface.with_pending_state(|s| s.decoration_mode = Some(ModoDecoracion::ServerSide));
+        let wl_surface = surface.wl_surface().clone();
         let window = Window::new_wayland_window(surface);
         // Cascada: cada ventana nueva un poco más abajo y a la derecha, con su barra visible.
         let n = self.space.elements().count() as i32 % 8;
         let loc = (BORDE + 32 + 36 * n, BORDE + ALTO_TITULO + 32 + 36 * n);
+        tracing::debug!(n, ?loc, "ventana nueva");
         self.space.map_element(window, loc, true);
+        // La ventana nueva recibe el teclado (y su marco pasa a «enfocado» con su animación).
+        if let Some(teclado) = self.seat.get_keyboard() {
+            teclado.set_focus(self, Some(wl_surface), smithay::utils::SERIAL_COUNTER.next_serial());
+        }
         self.schedule_redraw();
     }
 

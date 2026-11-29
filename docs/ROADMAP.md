@@ -31,8 +31,11 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Cursor según la zona (redimensionar, mover) y doble clic en la barra para maximizar.
 - [ ] Decoración para apps con CSD (GTK) que no aceptan las de servidor.
 - [ ] Esquinas redondeadas de las ventanas cliente (recorte por shader).
-- [ ] Animaciones con resortes NexFluid: abrir (`content`/calm), mover y redimensionar (`surface`/viscous),
-      foco (`indicator`/magnetic). Respetar «movimiento reducido».
+- [x] Animaciones con resortes NexFluid: abrir (`content`/calm: escala 92→100 % y opacidad),
+      foco (`indicator`/magnetic: borde, barra, sombra), hover de botones (`control`/elastic).
+      `NEXWM_SIN_MOVIMIENTO=1` las vuelve inmediatas. Solo hay fotogramas mientras un resorte se mueve.
+- [ ] Animar cerrar (necesita conservar la última imagen del cliente), maximizar/restaurar y acoples
+      (`surface`/viscous).
 - [ ] **Acoplar ventanas** (todo con animación de resorte `surface`):
   - Posiciones: maximizar, mitades (izq./der./arriba/abajo), cuartos (4 esquinas), tercios y 2/3.
   - Arrastrando a un borde o esquina: vista previa «membrana» de la zona antes de soltar.

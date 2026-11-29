@@ -2,6 +2,7 @@
 
 mod handlers;
 
+mod animacion;
 mod decoracion;
 mod estilo;
 mod grabs;
