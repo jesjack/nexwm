@@ -29,7 +29,13 @@ Ventanas **flotantes** (como Windows/GNOME), sin tiling. Cada fase deja algo usa
 - [ ] Esquinas redondeadas de las ventanas cliente (recorte por shader).
 - [ ] Animaciones con resortes NexFluid: abrir (`content`/calm), mover y redimensionar (`surface`/viscous),
       foco (`indicator`/magnetic). Respetar «movimiento reducido».
-- [ ] Acoplar a media pantalla / maximizar (Super + ←/→/↑), con animación de resorte.
+- [ ] **Acoplar ventanas** (todo con animación de resorte `surface`):
+  - Posiciones: maximizar, mitades (izq./der./arriba/abajo), cuartos (4 esquinas), tercios y 2/3.
+  - Arrastrando a un borde o esquina: vista previa «membrana» de la zona antes de soltar.
+  - Atajos: Super + flechas (Super + → y luego ↑ = cuarto superior derecho).
+  - Menú de diseños al pasar sobre el botón maximizar, como los Snap Layouts de Windows 11.
+  - Redimensionar el borde compartido entre dos ventanas acopladas las ajusta a ambas.
+  - Zonas configurables en `config.toml`.
 
 ## Fase 4 — Shell
 - [ ] Protocolos `wlr-layer-shell`, `ext-session-lock`, `wlr-screencopy`, `xdg-activation`,
